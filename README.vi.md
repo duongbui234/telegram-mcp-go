@@ -15,12 +15,36 @@ Kết nối tài khoản Telegram của bạn với trợ lý AI qua Model Conte
 
 [Bắt đầu](#start) · [Kết nối](#connect) · [Phân quyền](#access) · [Ví dụ](#workflows) · [Danh mục tool](#tools) · [Cấu hình](#config) · [Xử lý lỗi](#help) · [Phát triển](#dev)
 
-> [!IMPORTANT]
-> **Nên bắt đầu với `TELEGRAM_EXPOSED_TOOLS=read-only`** để bật 76 tool chỉ đọc. Nếu bỏ qua biến này, mặc định `all` cho phép gửi tin, xoá lịch sử và thay đổi quyền quản trị bằng tài khoản của bạn.
-
 <a id="start"></a>
 
 ## Bắt đầu
+
+Chạy lệnh cài đặt tương ứng với hệ điều hành. Bộ cài tải đúng chương trình từ [GitHub Releases](https://github.com/duongbui234/telegram-mcp-go/releases), kiểm tra SHA-256 rồi thêm lệnh vào PATH của người dùng.
+
+### Linux, macOS và WSL2
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/duongbui234/telegram-mcp-go/main/install.sh | bash
+```
+
+### Windows PowerShell
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/duongbui234/telegram-mcp-go/main/install.ps1)))
+```
+
+Mở terminal mới rồi chạy:
+
+```sh
+telegram-mcp-go
+```
+
+Nhấn **V** để dùng tiếng Việt rồi nhấn **Enter** để bắt đầu. Trình cài đặt mở trang lấy API ID và API hash, hướng dẫn quét mã QR, bật dịch vụ dùng chung rồi cho bạn chọn Codex CLI, Claude Code hoặc Claude Desktop. Mục T3 Code hiển thị thông tin để thêm kết nối local trong ứng dụng. Những lần sau, chạy lại `telegram-mcp-go` để kết nối thêm ứng dụng hoặc kiểm tra dịch vụ.
+
+- Linux và WSL2 dùng dịch vụ systemd của người dùng. Xem [hướng dẫn của Microsoft](https://learn.microsoft.com/en-us/windows/wsl/systemd) để bật systemd trong WSL2 trước khi khởi động dịch vụ từ menu.
+- Bộ cài cần một bản phát hành có menu. Nếu bản mới nhất còn cũ, bạn có thể biên dịch bằng hướng dẫn dưới đây rồi chạy `./telegram-mcp-go menu --vi`.
+
+## Cài thủ công hoặc biên dịch từ mã nguồn
 
 **Dùng bản ZIP dựng sẵn:** tải file ZIP đúng hệ điều hành tại [Releases](https://github.com/duongbui234/telegram-mcp-go/releases/latest) và đối chiếu với `SHA256SUMS`. Giải nén vào thư mục cố định, mở terminal tại đó và bắt đầu từ bước 2. Giữ nguyên đường dẫn chương trình sau khi cài đặt.
 
@@ -56,11 +80,11 @@ Trên điện thoại, mở **Telegram → Cài đặt → Thiết bị → Liê
 
 `setup` tạo `.env` với `TELEGRAM_EXPOSED_TOOLS=read-only` và sinh Bearer Token ngẫu nhiên trong `http.env`. Các file đã có được giữ nguyên. Khi cài tự động, có thể truyền `TELEGRAM_API_ID` và `TELEGRAM_API_HASH` qua biến môi trường.
 
-| Hệ điều hành | Thư mục cấu hình | Dịch vụ chạy nền |
-| --- | --- | --- |
-| Linux | `$XDG_CONFIG_HOME/telegram-mcp-go` hoặc `~/.config/telegram-mcp-go` | systemd theo người dùng |
-| macOS | `~/Library/Application Support/telegram-mcp-go` | launchd LaunchAgent |
-| Windows | `%AppData%\telegram-mcp-go` | Task Scheduler khi người dùng đăng nhập |
+| Hệ điều hành | Thư mục cấu hình                                                     | Dịch vụ chạy nền                          |
+| ---------------- | ------------------------------------------------------------------------ | --------------------------------------------- |
+| Linux            | `$XDG_CONFIG_HOME/telegram-mcp-go` hoặc `~/.config/telegram-mcp-go` | systemd theo người dùng                    |
+| macOS            | `~/Library/Application Support/telegram-mcp-go`                        | launchd LaunchAgent                           |
+| Windows          | `%AppData%\telegram-mcp-go`                                            | Task Scheduler khi người dùng đăng nhập |
 
 > [!CAUTION]
 > Giữ kín mã đăng nhập, `.env`, `http.env` và `sessions/default.json`. Người có phiên hợp lệ có thể truy cập tài khoản.
@@ -93,16 +117,15 @@ Hai lệnh đầu yêu cầu CLI tương ứng có trong `PATH` và dùng cấu 
 
 Khởi động lại client rồi kiểm tra `get_me`. Mỗi client chạy `telegram-mcp-go bridge` qua stdio. Cầu nối đọc `http.env` và chuyển yêu cầu MCP tới dịch vụ HTTP chung. Cầu nối không mở phiên Telegram mới và không phụ thuộc vào cấu hình shell hay proxy Node.js.
 
-
 <a id="connect"></a>
 
 ## Cấu hình client thủ công
 
-| Nhu cầu | Giao thức | Ai khởi chạy server? |
-| --- | --- | --- |
-| Một tiến trình client | **stdio** | Client chạy chương trình Go. |
+| Nhu cầu                               | Giao thức                | Ai khởi chạy server?                                             |
+| -------------------------------------- | ------------------------- | ------------------------------------------------------------------ |
+| Một tiến trình client               | **stdio**           | Client chạy chương trình Go.                                   |
 | Nhiều project hoặc client cùng lúc | **Streamable HTTP** | Bạn chạy một server. Các client cùng kết nối tới `/mcp`. |
-| Client đời cũ | **SSE** | Chạy với `--transport sse` và kết nối tới `/sse`. |
+| Client đời cũ                       | **SSE**             | Chạy với `--transport sse` và kết nối tới `/sse`.        |
 
 ### stdio
 
@@ -139,11 +162,11 @@ Nếu dịch vụ đã chạy, bỏ qua bước khởi động thủ công dư�
 
 Trong T3 Code, dùng một cấu hình MCP chung cho tất cả project trong môi trường. Thay mục stdio cũ và bỏ cấu hình riêng trùng tên ở từng project. Lưu token trong kho bí mật của client. Client cần được cấp cùng giá trị token với server.
 
-| Trường | Giá trị |
-| --- | --- |
-| Name | `telegram` |
-| URL | `http://127.0.0.1:8765/mcp` |
-| Header | `Authorization: Bearer <token>` |
+| Trường | Giá trị                         |
+| -------- | --------------------------------- |
+| Name     | `telegram`                      |
+| URL      | `http://127.0.0.1:8765/mcp`     |
+| Header   | `Authorization: Bearer <token>` |
 
 Mọi client dùng chung tài khoản, quyền và hạn mức của server. Nếu cần thông tin xác thực độc lập, hãy dùng các phiên riêng. Nên giữ server trên loopback. Khi truy cập từ xa, dùng TLS, Bearer Token và quy định rõ Host, Origin được phép.
 
@@ -153,15 +176,15 @@ Mọi client dùng chung tài khoản, quyền và hạn mức của server. N�
 
 ## Phân quyền
 
-Đặt `TELEGRAM_EXPOSED_TOOLS` cho tiến trình chạy server rồi khởi động lại khi thay đổi. Sai tên tool sẽ khiến server không khởi động được.
+Trình cài đặt bật 76 tool chỉ đọc. Khi chạy server thủ công mà chưa đặt quyền, mặc định `all` cho phép gửi tin, xoá lịch sử và thay đổi quyền quản trị bằng tài khoản của bạn. Đặt `TELEGRAM_EXPOSED_TOOLS` cho tiến trình chạy server rồi khởi động lại khi thay đổi. Sai tên tool sẽ khiến server không khởi động được.
 
-| Giá trị | Quyền được cấp |
-| --- | --- |
-| `none+get_me,list_chats,get_messages` | Chỉ ba tool được liệt kê |
-| `read-only` | 76 tool chỉ đọc |
-| `read-only+save_draft` | Đọc và lưu nháp để duyệt |
-| `read-only+send_message,send_file` | Thêm quyền gửi tin và gửi file trong thư mục cho phép |
-| `all` | Đủ 167 tool, tuỳ quyền tài khoản và chính sách server |
+| Giá trị                               | Quyền được cấp                                            |
+| --------------------------------------- | -------------------------------------------------------------- |
+| `none+get_me,list_chats,get_messages` | Chỉ ba tool được liệt kê                                 |
+| `read-only`                           | 76 tool chỉ đọc                                             |
+| `read-only+save_draft`                | Đọc và lưu nháp để duyệt                               |
+| `read-only+send_message,send_file`    | Thêm quyền gửi tin và gửi file trong thư mục cho phép  |
+| `all`                                 | Đủ 167 tool, tuỳ quyền tài khoản và chính sách server |
 
 > [!TIP]
 > Dùng `TELEGRAM_ALLOWED_CHAT_IDS` để giới hạn cả đọc lẫn ghi. `TELEGRAM_BLOCKED_CHAT_IDS` vẫn cho phép ghi. Nên bật bước xác nhận trên client khi thay đổi dữ liệu.
@@ -420,12 +443,12 @@ Ba tool này yêu cầu `--transport http`. Giữ kín URL tải lên và token 
 
 ## Xử lý lỗi
 
-| Hiện tượng | Cách kiểm tra |
-| --- | --- |
-| Phiên đang bận | Dừng tiến trình giữ phiên. Nếu cần nhiều client cùng lúc, dùng chung một server HTTP. |
-| Phiên chưa xác thực | Kiểm tra người dùng hệ điều hành và nhãn tài khoản rồi chạy `login --qr` trong terminal riêng. |
-| HTTP 401 hoặc 403 | Với `/mcp`, kiểm tra token nếu gặp 401 và Host hoặc Origin nếu gặp 403. |
-| Thiếu tool | Kiểm tra biến môi trường, khởi động lại server và nạp lại danh sách tool trên client. |
+| Hiện tượng                | Cách kiểm tra                                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Phiên đang bận            | Dừng tiến trình giữ phiên. Nếu cần nhiều client cùng lúc, dùng chung một server HTTP.               |
+| Phiên chưa xác thực      | Kiểm tra người dùng hệ điều hành và nhãn tài khoản rồi chạy `login --qr` trong terminal riêng. |
+| HTTP 401 hoặc 403           | Với `/mcp`, kiểm tra token nếu gặp 401 và Host hoặc Origin nếu gặp 403.                               |
+| Thiếu tool                  | Kiểm tra biến môi trường, khởi động lại server và nạp lại danh sách tool trên client.             |
 | Bị từ chối truy cập file | Kiểm tra thư mục được phép, đuôi file và đường dẫn đích. Server không ghi đè file đã tải. |
 
 <a id="dev"></a>
@@ -441,15 +464,15 @@ go test -race -cover ./...
 
 Cấu trúc mã: [GLOSSARY.md](GLOSSARY.md) định nghĩa các khái niệm, [docs/adr](docs/adr) ghi lại các quyết định thiết kế.
 
-| Đường dẫn | Trách nhiệm |
-| --- | --- |
-| `main.go` | Dòng lệnh: cờ, `login`, `service run`, các lệnh quản lý |
-| `internal/config` | Đọc `.env` và biến môi trường một lần vào `Config` có kiểu |
-| `internal/app` | Tài khoản, danh mục tool và handler, vòng đời server |
-| `internal/gate` | Tìm chat và áp dụng danh sách cho phép, chặn, topic, read-status |
-| `internal/files` | Thư mục được phép: mở, ghi, tải xuống, tải lên, grant |
-| `internal/transport` | stdio, Streamable HTTP, SSE, lớp chặn HTTP và bridge stdio |
-| `internal/setup` | `setup`, `service`, `configure` |
+| Đường dẫn                                                                   | Trách nhiệm                                                                |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `main.go`                                                                     | Dòng lệnh: cờ, `login`, `service run`, các lệnh quản lý           |
+| `internal/config`                                                             | Đọc `.env` và biến môi trường một lần vào `Config` có kiểu   |
+| `internal/app`                                                                | Tài khoản, danh mục tool và handler, vòng đời server                  |
+| `internal/gate`                                                               | Tìm chat và áp dụng danh sách cho phép, chặn, topic, read-status      |
+| `internal/files`                                                              | Thư mục được phép: mở, ghi, tải xuống, tải lên, grant             |
+| `internal/transport`                                                          | stdio, Streamable HTTP, SSE, lớp chặn HTTP và bridge stdio                |
+| `internal/setup`                                                              | `setup`, `service`, `configure`                                        |
 | `internal/proxy`, `internal/state`, `internal/console`, `internal/fail` | Kết nối proxy, file JSON dùng chung, nhập từ terminal, lỗi dùng chung |
 
 Bộ kiểm thử dùng phản hồi Telegram giả lập. Cài FFmpeg, Ghostscript và Poppler để chạy các bài kiểm thử video và PDF. [CI](.github/workflows/ci.yml) biên dịch cho Linux amd64, macOS arm64 và Windows amd64.

@@ -13,7 +13,9 @@ import (
 
 	"github.com/duongbui234/telegram-mcp-go/internal/app"
 	"github.com/duongbui234/telegram-mcp-go/internal/config"
+	"github.com/duongbui234/telegram-mcp-go/internal/console"
 	"github.com/duongbui234/telegram-mcp-go/internal/setup"
+	"golang.org/x/term"
 )
 
 func main() {
@@ -30,6 +32,11 @@ func run(ctx context.Context, args []string) error {
 	dir, err := config.Dir()
 	if err != nil {
 		return err
+	}
+	explicitMenu := len(args) > 0 && args[0] == "menu"
+	interactive := len(args) == 0 && console.Private() && term.IsTerminal(int(os.Stdout.Fd()))
+	if explicitMenu || interactive {
+		return setup.Menu(ctx, dir, args)
 	}
 	if setup.Commands(args) {
 		return setup.Manage(ctx, dir, args, os.Getenv)

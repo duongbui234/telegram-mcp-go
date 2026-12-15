@@ -27,16 +27,12 @@ func Bridge(ctx context.Context, url, token string) error {
 func Relay(ctx context.Context, local mcp.Transport, url, token string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	remote := &mcp.StreamableClientTransport{Endpoint: url, DisableStandaloneSSE: true, HTTPClient: &http.Client{
-		Transport:     bearer(token),
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
 	in, err := local.Connect(ctx)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := remote.Connect(ctx)
+	out, err := localHTTP(url, token).Connect(ctx)
 	if err != nil {
 		return err
 	}
@@ -65,4 +61,30 @@ func Relay(ctx context.Context, local mcp.Transport, url, token string) error {
 		}
 		return err
 	}
+}
+
+func localHTTP(url, token string) *mcp.StreamableClientTransport {
+	return &mcp.StreamableClientTransport{Endpoint: url, DisableStandaloneSSE: true, HTTPClient: &http.Client{
+		Transport:     bearer(token),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+// Check connects to the shared service and checks that it advertises tools.
+func Check(ctx context.Context, url, token string) (int, error) {
+	client := mcp.NewClient(&mcp.Implementation{Name: "telegram-mcp-go setup"}, nil)
+	session, err := client.Connect(ctx, localHTTP(url, token), nil)
+	if err != nil {
+		return 0, err
+	}
+	defer session.Close()
+	info := session.InitializeResult().ServerInfo
+	if info == nil || info.Name != "telegram-mcp-go" {
+		return 0, errors.New("unexpected MCP server")
+	}
+	result, err := session.ListTools(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	return len(result.Tools), nil
 }

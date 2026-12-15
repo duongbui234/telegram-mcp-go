@@ -27,7 +27,8 @@ import (
 )
 
 // Usage lists the command line.
-const Usage = `telegram-mcp-go setup
+const Usage = `telegram-mcp-go menu [--vi|--en]
+telegram-mcp-go setup
 telegram-mcp-go login [--qr] [--label name]
 telegram-mcp-go service install|start|stop|status|uninstall
 telegram-mcp-go configure codex|claude-code|claude-desktop
@@ -118,6 +119,14 @@ func HTTPToken(dir string) (string, error) {
 }
 
 func setup(dir string, getenv func(string) string) error {
+	if err := prepare(dir, getenv); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Configuration ready in", dir, "\nNext: telegram-mcp-go login --qr")
+	return nil
+}
+
+func prepare(dir string, getenv func(string) string) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -159,11 +168,8 @@ func setup(dir string, getenv func(string) string) error {
 			return err
 		}
 	}
-	if _, err := HTTPToken(dir); err != nil {
-		return err
-	}
-	fmt.Fprintln(os.Stderr, "Configuration ready in", dir, "\nNext: telegram-mcp-go login --qr")
-	return nil
+	_, err = HTTPToken(dir)
+	return err
 }
 
 type clientEntry struct {

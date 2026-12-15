@@ -15,12 +15,37 @@ Connect your Telegram account to an AI assistant through the Model Context Proto
 
 [Quick start](#start) · [Connect a client](#connect) · [Permissions](#access) · [Workflows](#workflows) · [Tool index](#tools) · [Configuration](#config) · [Troubleshooting](#help) · [Development](#dev)
 
-> [!IMPORTANT]
-> **Start with `TELEGRAM_EXPOSED_TOOLS=read-only`.** This enables 76 tools. If you omit the setting, the default is `all`, which allows sending messages, deleting history and changing admin rights as your account.
-
 <a id="start"></a>
 
 ## Quick start
+
+Run the install command for your operating system. It downloads the correct binary from [GitHub Releases](https://github.com/duongbui234/telegram-mcp-go/releases), checks its SHA-256 checksum and adds it to your user PATH.
+
+### Linux, macOS and WSL2
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/duongbui234/telegram-mcp-go/main/install.sh | bash
+```
+
+### Windows PowerShell
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/duongbui234/telegram-mcp-go/main/install.ps1)))
+```
+
+Open a new terminal and run:
+
+```sh
+telegram-mcp-go
+```
+
+Press **Enter** to set up Telegram. The menu opens the Telegram application page to get your API ID and hash, guides you through scanning the QR code, starts the shared service and lets you choose Codex CLI, Claude Code or Claude Desktop. The T3 Code option shows the local MCP entry to add. Come back to the menu to connect another app or manage the service.
+
+- Use `telegram-mcp-go menu --vi` for Vietnamese.
+- Linux and WSL2 use the systemd user service. Follow [Microsoft’s WSL systemd guide](https://learn.microsoft.com/en-us/windows/wsl/systemd) to enable it before starting the service from the menu.
+- The installer needs a release that includes the menu. If the latest release is older, build from source below and run `./telegram-mcp-go menu`.
+
+## Manual setup or build from source
 
 **Using a prebuilt ZIP?** Download the archive for your OS from [Releases](https://github.com/duongbui234/telegram-mcp-go/releases/latest) and check it against `SHA256SUMS`. Extract it to a permanent directory, open a terminal there and skip to step 2. Keep the executable at that path after installation.
 
@@ -153,7 +178,7 @@ All clients share the server's accounts, tool permissions and rate limits. Use s
 
 ## Permissions
 
-Set `TELEGRAM_EXPOSED_TOOLS` on the process running the server and restart it after changes. Unknown tool names prevent startup.
+The guided setup enables 76 read-only tools. When running the server manually without a setting, the default is `all`, which allows sending messages, deleting history and changing admin rights as your account. Set `TELEGRAM_EXPOSED_TOOLS` on the process running the server and restart it after changes. Unknown tool names prevent startup.
 
 | Value | What it allows |
 | --- | --- |

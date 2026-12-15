@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - run: bash -n install.sh
       - run: go mod verify
       - run: go vet ./...
       - name: Install media test dependencies
@@ -36,4 +37,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go test -run '^(TestSetupAndConfigure|TestServiceFiles|TestBridge|TestTransferHTTP|TestPrivateOwner)$' ./...
+      - run: go test -run '^(TestMenuNavigation|TestSetupAndConfigure|TestServiceFiles|TestBridge|TestTransferHTTP|TestPrivateOwner)$' ./...
+      - name: Parse PowerShell installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$pwd/install.ps1", [ref]$null, [ref]$errors) > $null
+          if ($errors.Count -gt 0) { throw ($errors -join "`n") }

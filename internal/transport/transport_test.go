@@ -33,7 +33,7 @@ func TestGuard(t *testing.T) {
 
 func TestBridge(t *testing.T) {
 	t.Parallel()
-	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "telegram-mcp-go", Version: "1"}, nil)
 	mcp.AddTool(s, &mcp.Tool{Name: "hello"}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Test User"}}}, nil, nil
 	})
@@ -42,6 +42,12 @@ func TestBridge(t *testing.T) {
 	defer ts.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
+	if count, err := Check(ctx, ts.URL+"/mcp", "secret"); err != nil || count != 1 {
+		t.Fatalf("service status: %d tools, %v", count, err)
+	}
+	if _, err := Check(ctx, ts.URL+"/mcp", "wrong"); err == nil {
+		t.Fatal("accepted wrong token")
+	}
 	client, local := mcp.NewInMemoryTransports()
 	done := make(chan error, 1)
 	go func() { done <- Relay(ctx, local, ts.URL+"/mcp", "secret") }()
