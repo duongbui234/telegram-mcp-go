@@ -178,6 +178,8 @@ All clients share the server's accounts, tool permissions and rate limits. Use s
 
 ## Permissions
 
+In the terminal menu, choose **6 Tool permissions**, then select **1 Read-only** or **2 All tools**. The menu saves the choice and restarts a running managed service. Reconnect your MCP client to load the new tool list.
+
 The guided setup enables 76 read-only tools. When running the server manually without a setting, the default is `all`, which allows sending messages, deleting history and changing admin rights as your account. Set `TELEGRAM_EXPOSED_TOOLS` on the process running the server and restart it after changes. Unknown tool names prevent startup.
 
 | Value | What it allows |

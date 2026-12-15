@@ -176,6 +176,8 @@ Mọi client dùng chung tài khoản, quyền và hạn mức của server. N�
 
 ## Phân quyền
 
+Trong menu terminal, chọn **6 Quyền truy cập**, rồi chọn **1 Chỉ đọc** hoặc **2 Tất cả tool**. Menu lưu lựa chọn và khởi động lại dịch vụ đang chạy do Telegram MCP Go quản lý. Kết nối lại MCP client để nạp danh sách tool mới.
+
 Trình cài đặt bật 76 tool chỉ đọc. Khi chạy server thủ công mà chưa đặt quyền, mặc định `all` cho phép gửi tin, xoá lịch sử và thay đổi quyền quản trị bằng tài khoản của bạn. Đặt `TELEGRAM_EXPOSED_TOOLS` cho tiến trình chạy server rồi khởi động lại khi thay đổi. Sai tên tool sẽ khiến server không khởi động được.
 
 | Giá trị                               | Quyền được cấp                                            |

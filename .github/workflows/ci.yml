@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go test -run '^(TestMenuNavigation|TestSetupAndConfigure|TestServiceFiles|TestBridge|TestTransferHTTP|TestPrivateOwner)$' ./...
+      - run: go test -run '^(TestMenuNavigation|TestToolAccessMenu|TestWithToolAccess|TestSetupAndConfigure|TestServiceFiles|TestBridge|TestTransferHTTP|TestPrivateOwner)$' ./...
       - name: Parse PowerShell installer
         if: runner.os == 'Windows'
         shell: pwsh

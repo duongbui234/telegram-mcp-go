@@ -81,8 +81,8 @@ func (m *terminalMenu) run(ctx context.Context) error {
 	}
 	for ctx.Err() == nil {
 		m.say(
-			"\n1  Set up and connect         2  Connect another app\n3  Start the service          4  Stop the service\n5  Check the connection      V  Tiếng Việt / English\n0  Exit",
-			"\n1  Cài đặt và kết nối       2  Kết nối thêm ứng dụng\n3  Bật dịch vụ              4  Dừng dịch vụ\n5  Kiểm tra kết nối         V  Tiếng Việt / English\n0  Thoát",
+			"\n1  Set up and connect         2  Connect another app\n3  Start the service          4  Stop the service\n5  Check the connection       6  Tool permissions\nV  Tiếng Việt / English       0  Exit",
+			"\n1  Cài đặt và kết nối       2  Kết nối thêm ứng dụng\n3  Bật dịch vụ              4  Dừng dịch vụ\n5  Kiểm tra kết nối         6  Quyền truy cập\nV  Tiếng Việt / English     0  Thoát",
 		)
 		choice, err := m.choose()
 		if errors.Is(err, io.EOF) {
@@ -110,6 +110,8 @@ func (m *terminalMenu) run(ctx context.Context) error {
 		case "5":
 			tools, checkErr := m.check(ctx)
 			m.showStatus(tools, checkErr)
+		case "6":
+			err = m.changeToolAccess(ctx)
 		default:
 			m.say("Choose an option from the menu.", "Chọn một mục trong menu.")
 		}
@@ -215,20 +217,27 @@ func (m *terminalMenu) startService(ctx context.Context) error {
 			}
 		}
 	}
+	tools, err := m.waitForService(ctx)
+	if err == nil {
+		m.showStatus(tools, nil)
+	}
+	return err
+}
+
+func (m *terminalMenu) waitForService(ctx context.Context) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	for {
 		tools, err := m.check(ctx)
 		if err == nil {
-			m.showStatus(tools, nil)
-			return nil
+			return tools, nil
 		}
 		if errors.Is(err, transport.ErrUnauthorized) {
-			return fmt.Errorf("%s still rejects the local MCP token: %w", m.endpoint, err)
+			return 0, fmt.Errorf("%s still rejects the local MCP token: %w", m.endpoint, err)
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("service did not respond at %s: %w", m.endpoint, err)
+			return 0, fmt.Errorf("service did not respond at %s: %w", m.endpoint, err)
 		case <-time.After(500 * time.Millisecond):
 		}
 	}

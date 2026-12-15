@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/duongbui234/telegram-mcp-go/internal/app"
 	"github.com/duongbui234/telegram-mcp-go/internal/transport"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -68,6 +70,75 @@ func TestUserService(t *testing.T) {
 	}
 	if _, err := HTTPToken(dir); err == nil {
 		t.Fatal("accepted public token")
+	}
+}
+
+func TestToolAccessMenuRestartsActiveService(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "telegram-mcp-go")
+	activeMode := filepath.Join(base, "mode")
+	t.Setenv("PATH", base)
+	t.Setenv("TEST_MCP_SETTINGS", filepath.Join(dir, ".env"))
+	t.Setenv("TEST_MCP_MODE", activeMode)
+	if err := os.WriteFile(filepath.Join(base, "systemctl"), []byte(`#!/bin/sh
+if [ "$1 $2 $3" = "--user --no-pager restart" ]; then
+  while IFS== read -r key value; do
+    if [ "$key" = TELEGRAM_EXPOSED_TOOLS ]; then printf '%s' "$value" > "$TEST_MCP_MODE"; fi
+  done < "$TEST_MCP_SETTINGS"
+fi
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepare(dir, func(key string) string {
+		return map[string]string{"TELEGRAM_API_ID": "1", "TELEGRAM_API_HASH": "sample"}[key]
+	}); err != nil {
+		t.Fatal(err)
+	}
+	token, err := HTTPToken(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	servers := map[string]*mcp.Server{}
+	for _, mode := range []string{"all", "read-only"} {
+		count, err := app.ExposedToolCount(mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := mcp.NewServer(&mcp.Implementation{Name: "telegram-mcp-go", Version: "test"}, nil)
+		for i := range count {
+			mcp.AddTool(server, &mcp.Tool{Name: fmt.Sprintf("tool_%d", i)},
+				func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+					return nil, nil, nil
+				})
+		}
+		servers[mode] = server
+	}
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
+		if data, err := os.ReadFile(activeMode); err == nil {
+			return servers[string(data)]
+		}
+		return servers["read-only"]
+	}, &mcp.StreamableHTTPOptions{Stateless: true})
+	httpServer := httptest.NewServer(transport.Guard(handler, "", "", token))
+	defer httpServer.Close()
+
+	exe := filepath.Join(base, "telegram-mcp-go")
+	if err := service(t.Context(), dir, exe, "install"); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ input, mode string }{{"2\n", "all"}, {"1\n", "read-only"}} {
+		var out bytes.Buffer
+		m := terminalMenu{dir: dir, exe: exe, endpoint: httpServer.URL, input: bufio.NewReader(strings.NewReader(step.input)), out: &out}
+		if err := m.changeToolAccess(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if data, err := os.ReadFile(activeMode); err != nil || string(data) != step.mode {
+			t.Fatalf("the active service did not load mode %q", step.mode)
+		}
+		if !strings.Contains(out.String(), "Service: connected") {
+			t.Fatal(out.String())
+		}
 	}
 }
 

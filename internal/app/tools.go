@@ -99,6 +99,21 @@ var registry = append([]tool{
 	spec("list_accounts", "List configured Telegram accounts with phone numbers and status.", true, false, "", "", func(r *request) (any, error) { return listAccount(r.ctx, r.account) }, roster),
 }, telegramTools...)
 
+// ExposedToolCount returns the number of tools enabled by a configuration value.
+func ExposedToolCount(mode string) (int, error) {
+	selected, err := exposed(mode, registry)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, enabled := range selected {
+		if enabled {
+			count++
+		}
+	}
+	return count, nil
+}
+
 func exposed(raw string, tools []tool) (map[string]bool, error) {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	mode := ""
