@@ -204,7 +204,7 @@ TELEGRAM_FILE_EXTENSIONS=send_file:.pdf
 
 ## Danh mục tool
 
-Mở từng nhóm để xem tên tool. Dùng `tools/list` để xem tham số của các tool đang bật. Danh sách đầy đủ nằm trong [tools.go](tools.go) và [catalog.go](catalog.go).
+Mở từng nhóm để xem tên tool. Dùng `tools/list` để xem tham số của các tool đang bật. Danh sách đầy đủ nằm trong [catalog.go](internal/app/catalog.go); mỗi tool được khai báo bằng [spec.go](internal/app/spec.go).
 
 <details>
 <summary><strong>Tài khoản · 2</strong></summary>
@@ -438,6 +438,19 @@ go vet ./...
 go test ./...
 go test -race -cover ./...
 ```
+
+Cấu trúc mã: [GLOSSARY.md](GLOSSARY.md) định nghĩa các khái niệm, [docs/adr](docs/adr) ghi lại các quyết định thiết kế.
+
+| Đường dẫn | Trách nhiệm |
+| --- | --- |
+| `main.go` | Dòng lệnh: cờ, `login`, `service run`, các lệnh quản lý |
+| `internal/config` | Đọc `.env` và biến môi trường một lần vào `Config` có kiểu |
+| `internal/app` | Tài khoản, danh mục tool và handler, vòng đời server |
+| `internal/gate` | Tìm chat và áp dụng danh sách cho phép, chặn, topic, read-status |
+| `internal/files` | Thư mục được phép: mở, ghi, tải xuống, tải lên, grant |
+| `internal/transport` | stdio, Streamable HTTP, SSE, lớp chặn HTTP và bridge stdio |
+| `internal/setup` | `setup`, `service`, `configure` |
+| `internal/proxy`, `internal/state`, `internal/console`, `internal/fail` | Kết nối proxy, file JSON dùng chung, nhập từ terminal, lỗi dùng chung |
 
 Bộ kiểm thử dùng phản hồi Telegram giả lập. Cài FFmpeg, Ghostscript và Poppler để chạy các bài kiểm thử video và PDF. [CI](.github/workflows/ci.yml) biên dịch cho Linux amd64, macOS arm64 và Windows amd64.
 

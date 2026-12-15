@@ -204,7 +204,7 @@ Place `report.pdf` in the outbox. After confirming the recipient and file, call 
 
 ## Tool index
 
-Expand a group to see its tools. The server advertises the active schemas through `tools/list`. The full registry lives in [tools.go](tools.go) and [catalog.go](catalog.go).
+Expand a group to see its tools. The server advertises the active schemas through `tools/list`. The full registry lives in [catalog.go](internal/app/catalog.go); each entry is declared with [spec.go](internal/app/spec.go).
 
 <details>
 <summary><strong>Accounts · 2</strong></summary>
@@ -440,6 +440,19 @@ go vet ./...
 go test ./...
 go test -race -cover ./...
 ```
+
+Code layout: [GLOSSARY.md](GLOSSARY.md) names the concepts and [docs/adr](docs/adr) records the design decisions.
+
+| Path | Responsibility |
+| --- | --- |
+| `main.go` | Command line: flags, `login`, `service run`, management commands |
+| `internal/config` | Reads `.env` and the environment once into a typed `Config` |
+| `internal/app` | Accounts, the tool catalog and handlers, the server lifecycle |
+| `internal/gate` | Resolves chats and applies the allow, block, topic and read-status lists |
+| `internal/files` | Allowed directories: open, write, download, upload, grants |
+| `internal/transport` | stdio, Streamable HTTP, SSE, the HTTP guard and the stdio bridge |
+| `internal/setup` | `setup`, `service`, `configure` |
+| `internal/proxy`, `internal/state`, `internal/console`, `internal/fail` | Proxy dialing, shared JSON state, terminal prompts, shared errors |
 
 Tests use mock Telegram responses. Install FFmpeg, Ghostscript and Poppler for the video and PDF tests. [CI](.github/workflows/ci.yml) builds Linux amd64, macOS arm64 and Windows amd64.
 
