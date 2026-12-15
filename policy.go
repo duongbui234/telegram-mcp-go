@@ -72,16 +72,38 @@ func (p policy) check(id constant.TDLibPeerID, name string, topic int, write, st
 	return false, nil
 }
 
-func (a *account) resolve(ctx context.Context, target string, topic int, write, status bool) (peers.Peer, bool, error) {
+func (a *account) lookup(ctx context.Context, target string) (peers.Peer, error) {
 	var peer peers.Peer
 	var err error
+	if target == "me" || target == "self" {
+		u, e := a.self(ctx)
+		if e != nil {
+			return nil, e
+		}
+		return a.peers.User(u), nil
+	}
 	if id, ok := marked(target); ok {
 		peer, err = a.peers.ResolveTDLibID(ctx, id)
+		if err == nil && peer.TDLibPeerID() != id {
+			return nil, denied
+		}
 	} else if username.MatchString(strings.ToLower(target)) {
 		peer, err = a.peers.ResolveDomain(ctx, target[1:])
 	} else {
-		return nil, false, denied
+		var mapped constant.TDLibPeerID
+		if err = a.aliases(ctx, false, func(m aliasMap) error { mapped = m[aliasKey(target)]; return nil }); err != nil {
+			return nil, err
+		}
+		if _, valid := marked(strconv.FormatInt(int64(mapped), 10)); valid {
+			return a.lookup(ctx, strconv.FormatInt(int64(mapped), 10))
+		}
+		return nil, actionError("Unknown contact. Ask the user for an exact marked ID or @username before retrying.")
 	}
+	return peer, err
+}
+
+func (a *account) resolve(ctx context.Context, target string, topic int, write, status bool) (peers.Peer, bool, error) {
+	peer, err := a.lookup(ctx, target)
 	if err != nil {
 		return nil, false, err
 	}
@@ -91,4 +113,25 @@ func (a *account) resolve(ctx context.Context, target string, topic int, write, 
 		return nil, false, err
 	}
 	return peer, omit, nil
+}
+
+// Only use for reads that check each returned message or topic individually.
+func (a *account) scopedForum(ctx context.Context, target string) (peers.Peer, error) {
+	peer, err := a.lookup(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	id := peer.TDLibPeerID()
+	name, _ := peer.Username()
+	if _, e := a.policy.check(id, name, 0, false, false); e == nil {
+		return peer, nil
+	}
+	channel, ok := peer.(peers.Channel)
+	if !ok || !channel.Raw().Forum || a.policy.block.matches(id, name, 0, false) {
+		return nil, denied
+	}
+	if len(a.policy.allow) > 0 && !a.policy.allow.matches(id, name, 0, true) {
+		return nil, denied
+	}
+	return peer, nil
 }

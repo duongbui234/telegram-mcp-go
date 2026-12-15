@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+
 	"errors"
 	"flag"
 	"fmt"
@@ -173,6 +174,10 @@ func run(ctx context.Context, args []string) string {
 	if err != nil || !st.IsDir() || os.Chmod(dir, 0700) != nil {
 		return "Unsafe sessions directory"
 	}
+	var tickets *transfers
+	if *transport == "http" {
+		tickets = new(transfers)
+	}
 	var accounts []*account
 	for _, s := range specs {
 		proxy, err := resolver(s.account)
@@ -202,6 +207,24 @@ func run(ctx context.Context, args []string) string {
 				SystemLangCode: setting("SYSTEM_LANG_CODE", s.account),
 				LangPack:       setting("LANG_PACK", s.account),
 			}}
+		var log *eventLog
+		var incoming chan tg.UpdatesClass
+		if !login && (selected["wait_for_events"] || selected["wait_for_new_message"] || selected["wait_for_settled_message"] || selected["enable_incoming_feed"] || selected["incoming_feed_status"] || selected["disable_incoming_feed"]) {
+			log, err = newEvents(files.roots...)
+			if err != nil {
+				return "Invalid Telegram event configuration"
+			}
+			defer log.stop()
+			incoming = make(chan tg.UpdatesClass, 128)
+			opts.UpdateHandler = telegram.UpdateHandlerFunc(func(_ context.Context, u tg.UpdatesClass) error {
+				select {
+				case incoming <- u:
+				default:
+					log.reset()
+				}
+				return nil
+			})
+		}
 		var logged qrlogin.LoggedIn
 		if useQR {
 			d := tg.NewUpdateDispatcher()
@@ -250,14 +273,30 @@ func run(ctx context.Context, args []string) string {
 			fmt.Fprintln(os.Stderr, "Telegram login verified.")
 			return ""
 		}
-		a := &account{label: s.account, self: client.Self, peers: peers.Options{}.Build(client.API()), policy: p, files: files}
+		a := &account{transfers: tickets, events: log, userID: status.User.ID, client: client, api: client.API(), label: s.account, self: client.Self, peers: peers.Options{}.Build(client.API()), policy: p, files: files}
+		if incoming != nil {
+			go func() {
+				for {
+					select {
+					case <-client.Done():
+						return
+					case u := <-incoming:
+						if _, lost := u.(*tg.UpdatesTooLong); lost {
+							log.reset()
+							continue
+						}
+						a.recordUpdates(ctx, u)
+					}
+				}
+			}()
+		}
 		accounts = append(accounts, a)
 		go warm(ctx, client, a.peers)
 	}
 	if len(accounts) == 0 {
 		return "No authorized accounts"
 	}
-	if err := serve(ctx, server(accounts, selected, timeout), *transport, *host, *port, token); err != nil && ctx.Err() == nil {
+	if err := serve(ctx, server(accounts, selected, timeout), *transport, *host, *port, token, tickets); err != nil && ctx.Err() == nil {
 		return safeError("server", err)
 	}
 	return ""

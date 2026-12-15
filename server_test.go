@@ -174,12 +174,12 @@ func TestAccounts(t *testing.T) {
 		name string
 		fail bool
 	}{{"", false}, {"MY-WORK", false}, {"other", true}, {"missing", true}} {
-		text, err := registry[0].call(t.Context(), a, tc.name)
+		text, err := registry[0].call(t.Context(), a, input{Account: tc.name}, nil, nil)
 		if (err != nil) != tc.fail || strings.Contains(text, "private") || err != nil && strings.Contains(err.Error(), "private") {
 			t.Fatal(tc, text, err)
 		}
 	}
-	if _, err := (tool{}).call(t.Context(), a, ""); err == nil {
+	if _, err := (tool{}).call(t.Context(), a, input{}, nil, nil); err == nil {
 		t.Fatal("ambiguous write")
 	}
 }

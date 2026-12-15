@@ -50,7 +50,7 @@ func guard(next http.Handler, hosts, origins, token string) http.Handler {
 	})
 }
 
-func serve(ctx context.Context, s *mcp.Server, transport, host, port, token string) error {
+func serve(ctx context.Context, s *mcp.Server, transport, host, port, token string, tickets *transfers) error {
 	if transport == "stdio" {
 		return s.Run(ctx, &mcp.StdioTransport{})
 	}
@@ -61,7 +61,11 @@ func serve(ctx context.Context, s *mcp.Server, transport, host, port, token stri
 	} else {
 		mux.Handle("/sse", mcp.NewSSEHandler(get, nil))
 	}
-	srv := &http.Server{Addr: net.JoinHostPort(host, port), Handler: guard(mux, env("MCP_ALLOWED_HOSTS", ""), env("MCP_ALLOWED_ORIGINS", ""), token), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
+	handler := guard(mux, env("MCP_ALLOWED_HOSTS", ""), env("MCP_ALLOWED_ORIGINS", ""), token)
+	if tickets != nil {
+		handler = guard(tickets.routes(handler), env("MCP_ALLOWED_HOSTS", ""), env("MCP_ALLOWED_ORIGINS", ""), "")
+	}
+	srv := &http.Server{Addr: net.JoinHostPort(host, port), Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
 	stop := context.AfterFunc(ctx, func() { srv.Close() })
 	defer stop()
 	err := srv.ListenAndServe()

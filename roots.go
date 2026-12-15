@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,6 +70,17 @@ func fileConfig(cli []string) (filePolicy, error) {
 		}
 		info, err := os.Stat(path)
 		if err != nil || !info.IsDir() {
+			return p, denied
+		}
+		config, err := os.UserConfigDir()
+		if err != nil {
+			return p, err
+		}
+		private := filepath.Join(config, "telegram-mcp-go")
+		if resolved, e := filepath.EvalSymlinks(private); e == nil {
+			private = resolved
+		}
+		if within(path, private) || within(private, path) {
 			return p, denied
 		}
 		p.roots = append(p.roots, path)
@@ -143,13 +156,12 @@ func badPath(s string) bool {
 	return strings.ContainsAny(s, "*?[]{}$|<>\x00") || slices.Contains(strings.Split(strings.ReplaceAll(s, "\\", "/"), "/"), "..")
 }
 
-// Keep the directory boundary enforced during open, including symlink swaps.
-func (p filePolicy) open(roots []string, tool, path string, create bool, maxBytes int64) (*os.File, error) {
+func (p filePolicy) locate(roots []string, tool, path string) (*os.Root, string, error) {
 	if len(roots) == 0 || path == "" || badPath(path) {
-		return nil, denied
+		return nil, "", denied
 	}
 	if exts := p.extensions[tool]; len(exts) > 0 && !slices.Contains(exts, strings.ToLower(filepath.Ext(path))) {
-		return nil, denied
+		return nil, "", denied
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(roots[0], path)
@@ -158,20 +170,73 @@ func (p filePolicy) open(roots []string, tool, path string, create bool, maxByte
 		if !within(base, path) {
 			continue
 		}
-		rel, _ := filepath.Rel(base, path)
+		rel, err := filepath.Rel(base, path)
+		if err != nil {
+			return nil, "", err
+		}
 		root, err := os.OpenRoot(base)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		defer root.Close()
-		if create {
-			return root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		}
-		info, err := root.Stat(rel)
-		if err != nil || !info.Mode().IsRegular() || maxBytes > 0 && info.Size() > maxBytes {
-			return nil, denied
-		}
-		return root.Open(rel)
+		return root, rel, nil
 	}
-	return nil, denied
+	return nil, "", denied
+}
+
+// Keep the directory boundary enforced during open, including symlink swaps.
+func (p filePolicy) open(roots []string, tool, path string, create bool, maxBytes int64) (*os.File, error) {
+	root, rel, err := p.locate(roots, tool, path)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if create {
+		return root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	}
+	st, err := root.Lstat(rel)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, denied
+	}
+	f, err := root.Open(rel)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || !os.SameFile(st, info) || maxBytes > 0 && info.Size() > maxBytes {
+		f.Close()
+		return nil, denied
+	}
+	return f, nil
+}
+
+// Publish only complete files. Link refuses to replace a concurrent download.
+func (p filePolicy) write(roots []string, tool, path string, replace bool, fill func(io.Writer) error) (string, error) {
+	root, rel, err := p.locate(roots, tool, path)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	tmp := rel + "." + strconv.FormatInt(randomID(), 16) + ".part"
+	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return "", err
+	}
+	defer root.Remove(tmp)
+	err = fill(f)
+	closeErr := f.Close()
+	if err != nil {
+		return "", err
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	if replace {
+		err = root.Rename(tmp, rel)
+	} else {
+		err = root.Link(tmp, rel)
+	}
+	return filepath.Join(root.Name(), rel), err
 }
