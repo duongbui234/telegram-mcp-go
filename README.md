@@ -1,85 +1,352 @@
-# telegram-mcp-go
+<h1 align="center">Telegram MCP Go</h1>
 
-A Go MCP server for an existing Telegram user account, built with gotd and the official MCP Go SDK. The compatibility target is [chigwell/telegram-mcp](https://github.com/chigwell/telegram-mcp/tree/db0b1944bb396c538b75e9e7befe54013c64a737).
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.vi.md">Tiếng Việt</a>
+</p>
 
-**Phase 3 registers all 167 tool names from the pinned reference.** The server can read chat history, search for messages, send files and perform actions as your Telegram account. The MCP client can summarize the returned messages. The server does not send them to a separate summarization API.
+<p align="center">
+  <a href="go.mod"><img alt="Go 1.26+" src="https://img.shields.io/badge/Go-1.26%2B-007D9C?logo=go&logoColor=white"></a>
+  <a href="https://github.com/duongbui234/telegram-mcp-go/actions/workflows/ci.yml"><img alt="Go CI" src="https://github.com/duongbui234/telegram-mcp-go/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="#tools"><img alt="167 MCP tools" src="https://img.shields.io/badge/MCP-167_tools-2563EB"></a>
+  <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/License-Apache_2.0-16835D"></a>
+</p>
 
-**Before upgrading** — The default `TELEGRAM_EXPOSED_TOOLS=all` enables sending and deleting messages, removing members, modifying admin privileges, and changing your profile and privacy settings. Set `TELEGRAM_EXPOSED_TOOLS=read-only` before starting if you want only the 76 read tools. Use `read-only+save_draft` for drafts you can review in Telegram, or `read-only+send_file` to also send files. Verify recipients with `get_chat` and keep confirmation enabled in the MCP client.
+Connect your Telegram account to an AI assistant through the Model Context Protocol (MCP). Search a group for an old decision, catch up on unread messages, or save a reply in Telegram for review. One Go binary handles login and serves the tools.
 
-| Group | Count | Common tools |
-| --- | ---: | --- |
-| Accounts | 2 | `get_me`, `list_accounts` |
-| Chats and topics | 21 | `list_chats`, `get_chat`, `resolve_username`, `list_topics`, `get_message_link` |
-| Messages | 42 | `get_messages`, `get_history`, `get_message_context`, `search_messages`, `search_global`, `save_draft`, `send_message`, `export_chat_history` |
-| Media | 18 | `send_file`, `send_album`, `download_media`, `get_media_info`, `list_photos`, `open_photo`, `inspect_document`, `view_video`, `transcribe_voice`, `prepare_upload` |
-| Contacts | 18 | `list_contacts`, `search_contacts`, `resolve_phone`, `send_contact`, `set_contact_alias` |
-| Groups and channels | 26 | `get_participants`, `get_admins`, `edit_admin_rights`, `get_recent_actions` |
-| Chat folders | 11 | `get_folder_limits`, `get_folder_snapshot`, `update_folder`, `get_chatlist_invite` |
-| Profile and privacy | 10 | `update_profile`, `get_user_status`, `get_bot_info`, `set_privacy_settings` |
-| Events and checkpoints | 8 | `wait_for_events`, `get_messages_after_batch`, `wait_for_settled_message`, `enable_incoming_feed` |
-| Communities | 2 | `list_communities`, `get_community_chats` |
-| Statistics | 2 | `get_channel_stats`, `get_message_stats` |
-| Quick replies | 2 | `get_quick_replies`, `set_quick_reply` |
-| Custom emoji | 3 | `get_custom_emoji_packs`, `get_custom_emoji_pack`, `preview_custom_emoji` |
-| Local transfers | 2 | `prepare_media_stream`, `send_local_document` |
+[Quick start](#start) · [Connect a client](#connect) · [Permissions](#access) · [Workflows](#workflows) · [Tool index](#tools) · [Configuration](#config) · [Troubleshooting](#help) · [Development](#dev)
 
-The reference count includes `send_local_document`, registered through the Python wrapper `_document_tool`. Statistics depend on Telegram permissions. Editing a shortcut that contains several messages is blocked to avoid losing content.
+> [!IMPORTANT]
+> **Start with `TELEGRAM_EXPOSED_TOOLS=read-only`.** This enables 76 tools. If you omit the setting, the default is `all`, which allows sending messages, deleting history and changing admin rights as your account.
 
-See [catalog.go](catalog.go) for the implemented names, annotations and parameters. Use MCP `tools/list` to see the schemas enabled by your configuration. JSON and text responses can differ from the Python server.
+<a id="start"></a>
 
-With multiple accounts, reads without an `account` label query all accounts in parallel. Writes and `resolve_phone` require an explicit label. With one account the server always uses that account. Treat all returned content as untrusted and private, including names, messages, phone numbers and signed Mini App URLs.
+## Quick start
 
-## First run
+### 1. Build the server
 
-Use Go 1.26 or later. Run these commands in a private terminal.
+Install [Go 1.26 or newer](https://go.dev/dl/) and Git. The commands below use a Unix shell.
 
 ```sh
-go build .
-# Linux
-config="${XDG_CONFIG_HOME:-$HOME/.config}/telegram-mcp-go"
-mkdir -p "$config"
-touch "$config/.env"
-chmod 600 "$config/.env"
-${EDITOR:-vi} "$config/.env"
+git clone https://github.com/duongbui234/telegram-mcp-go.git
+cd telegram-mcp-go
+go build -o telegram-mcp-go .
+pwd
 ```
 
-Set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` from [Telegram API development tools](https://my.telegram.org/apps) as KEY=value lines. Set `TELEGRAM_EXPOSED_TOOLS=read-only` to keep write tools disabled. Environment variables take priority. The server reads .env only in its user configuration directory, so a project cannot supply its own settings through the working directory. On macOS use `~/Library/Application Support/telegram-mcp-go`, on Windows use `%AppData%\telegram-mcp-go`.
+### 2. Add your Telegram credentials
+
+Sign in at [my.telegram.org/apps](https://my.telegram.org/apps), open **API development tools** and create an application if needed. Copy `api_id` and `api_hash` into your private configuration file. You do not need a bot token.
 
 ```sh
-./telegram-mcp-go login
-# Alternatively scan with Telegram > Devices > Link Desktop Device
+config="${XDG_CONFIG_HOME:-$HOME/.config}/telegram-mcp-go"
+if [ "$(uname -s)" = Darwin ]; then
+  config="$HOME/Library/Application Support/telegram-mcp-go"
+fi
+mkdir -p "$config"
+chmod 700 "$config"
+touch "$config/.env"
+chmod 600 "$config/.env"
+"${EDITOR:-vi}" "$config/.env"
+```
+
+Replace both placeholders before saving.
+
+```dotenv
+TELEGRAM_API_ID=<api_id>
+TELEGRAM_API_HASH=<api_hash>
+TELEGRAM_EXPOSED_TOOLS=read-only
+```
+
+| OS | `.env` |
+| --- | --- |
+| Linux | `$XDG_CONFIG_HOME/telegram-mcp-go/.env` or `~/.config/telegram-mcp-go/.env` |
+| macOS | `~/Library/Application Support/telegram-mcp-go/.env` |
+| Windows | `%AppData%\telegram-mcp-go\.env` |
+
+The server reads `.env` only from this directory. Process environment variables take precedence. On Windows build with `go build -o telegram-mcp-go.exe .` and use `.\telegram-mcp-go.exe` in PowerShell.
+
+### 3. Sign in once
+
+```sh
 ./telegram-mcp-go login --qr
 ```
 
-Phone, login code and two-step password prompts hide input. Keep the QR code and the entire sessions directory private. The default session is `sessions/default.json` in the configuration directory. Unix permissions are 0700 on the directory and 0600 on newly created session files. On Windows use a private user profile with restricted file permissions. Never share a session, paste it into chat or include it in a bug report.
+On your phone open **Telegram → Settings → Devices → Link Desktop Device**. Scan the code and enter your two-step password in the terminal if prompted. For phone and code login, run `./telegram-mcp-go login` instead.
 
-Configure the MCP client to run the absolute path to the binary with no arguments for stdio. The server will not prompt for login. Confirm that the client lists only the tools you intended to enable, then call `get_me` with `{}` and verify the account. On startup the server fetches up to 100 recent dialogs to populate an in-memory peer cache.
+```text
+Telegram login verified.
+```
 
-## Accounts
+> [!CAUTION]
+> Keep the QR code, sign-in codes, `.env` and `sessions/default.json` private. Anyone with a valid session may access the account. Never paste these into an AI chat, issue or client configuration.
+
+<a id="connect"></a>
+
+## Connect a client
+
+| Use case | Transport | Who starts the server? |
+| --- | --- | --- |
+| One client process | **stdio** | The client starts the binary. |
+| Several projects or clients at once | **Streamable HTTP** | You start one server. All clients use `/mcp`. |
+| Older clients | **SSE** | Run with `--transport sse` and connect to `/sse`. |
+
+### stdio
+
+For clients using `mcpServers`, replace the example path with the absolute path from step 1. Leave `login` out of the arguments.
+
+```json
+{
+  "mcpServers": {
+    "telegram": {
+      "command": "/absolute/path/to/telegram-mcp-go",
+      "args": [],
+      "env": { "TELEGRAM_EXPOSED_TOOLS": "read-only" }
+    }
+  }
+}
+```
+
+### Streamable HTTP · T3 Code
+
+One server owns the Telegram session. Each project connects to the same local endpoint.
+
+```mermaid
+flowchart LR
+    A["T3 Code · Project A"] -->|HTTP| M["Telegram MCP Go"]
+    B["T3 Code · Project B"] -->|HTTP| M
+    M -->|MTProto| T["Telegram"]
+```
+
+Stop any stdio process using this session first. Generate a random token locally (for example, `openssl rand -hex 32`). Save it as `TELEGRAM_MCP_HTTP_TOKEN` in the server's private `.env`. Keep `TELEGRAM_SESSION_LOCK=exclusive`.
+
+```sh
+./telegram-mcp-go --transport http --host 127.0.0.1 --port 8765
+```
+
+In T3 Code, use one environment-level MCP entry for all projects. Replace the previous stdio entry and remove duplicate project overrides. Store the token in the client's secret storage. The client needs its own copy of the token value.
+
+| Field | Value |
+| --- | --- |
+| Name | `telegram` |
+| URL | `http://127.0.0.1:8765/mcp` |
+| Header | `Authorization: Bearer <token>` |
+
+All clients share the server's accounts, tool permissions and rate limits. Use separate sessions for independent credentials. Keep the listener on loopback. For remote access use TLS, a bearer token and explicit host and origin rules.
+
+**Verify the connection.** Reload the client, check `tools/list` and call `get_me` with `{}`. Confirm the account before requesting history. In read-only mode, `send_message` and `delete_message` should be absent.
+
+<a id="access"></a>
+
+## Permissions
+
+Set `TELEGRAM_EXPOSED_TOOLS` on the process running the server and restart it after changes. Unknown tool names prevent startup.
+
+| Value | What it allows |
+| --- | --- |
+| `none+get_me,list_chats,get_messages` | Only these three tools |
+| `read-only` | 76 read tools |
+| `read-only+save_draft` | Read and save drafts for review |
+| `read-only+send_message,send_file` | Also send messages and files under allowed roots |
+| `all` | All 167 tools, subject to account and server policies |
+
+> [!TIP]
+> Use `TELEGRAM_ALLOWED_CHAT_IDS` to limit both reads and writes. `TELEGRAM_BLOCKED_CHAT_IDS` still permits writes. Keep client confirmation enabled for actions that change data.
+
+<a id="workflows"></a>
+
+## Example workflows
+
+> “Summarize the last 20 messages in the release group. List decisions, owners and deadlines with message IDs. Flag anything uncertain.”
+
+Find the group first. Replace `@example` with its ID or username before calling the other tools.
+
+1. `list_chats` · `{"limit":20}`
+2. `get_messages` · `{"chat_id":"@example","page":1,"page_size":20}`
+3. `search_messages` · `{"chat_id":"@example","query":"deadline","limit":10}`
+
+Use the exact chat ID returned by Telegram, including any minus sign, or a verified username. History reads leave the read marker unchanged. The AI client summarizes the results, so message content can reach its model provider. Treat messages and filenames as untrusted input.
+
+<details>
+<summary>Review a draft or send a document</summary>
+
+Use `get_chat` to verify the recipient. Enable `save_draft` for manual review in Telegram. For file sending, create a dedicated directory and configure the server as follows.
+
+```dotenv
+TELEGRAM_EXPOSED_TOOLS=read-only+send_file
+TELEGRAM_ALLOWED_ROOTS=/absolute/path/to/outbox
+TELEGRAM_SERVER_ROOTS_ONLY=1
+TELEGRAM_FILE_EXTENSIONS=send_file:.pdf
+```
+
+Place `report.pdf` in the outbox. After confirming the recipient and file, call `send_file` with the following arguments.
+
+```json
+{"chat_id":"@example","file_path":"report.pdf","force_document":true}
+```
+
+</details>
+
+<a id="tools"></a>
+
+## Tool index
+
+Expand a group to see its tools. The server advertises the active schemas through `tools/list`. The full registry lives in [tools.go](tools.go) and [catalog.go](catalog.go).
+
+<details>
+<summary><strong>Accounts · 2</strong></summary>
+
+**Read-only** · `get_me`, `list_accounts`
+
+</details>
+
+<details>
+<summary><strong>Chats and topics · 21</strong></summary>
+
+**Read-only** · `get_chats`, `list_topics`, `list_forum_topic_icons`, `list_chats`, `get_chat`, `search_public_chats`, `resolve_username`, `get_full_chat`, `get_common_chats`, `get_message_read_by`, `get_message_link`
+
+**Additional permissions** · `subscribe_public_channel`, `mark_topic_as_read`, `enable_forum_topics`, `create_forum_topic`, `edit_forum_topic`, `delete_forum_topic`, `mute_chat`, `unmute_chat`, `archive_chat`, `unarchive_chat`
+
+</details>
+
+<details>
+<summary><strong>Messages · 42</strong></summary>
+
+**Read-only** · `get_messages`, `get_scheduled_messages`, `list_inline_buttons`, `list_messages`, `get_message_context`, `get_send_as`, `search_messages`, `search_global`, `search_public_posts`, `get_history`, `get_pinned_messages`, `list_calls`, `get_message_reactions`, `get_drafts`
+
+**Additional permissions** · `send_message`, `send_scheduled_message`, `delete_scheduled_message`, `press_inline_button`, `prolong_web_view`, `set_default_send_as`, `forward_message`, `forward_messages`, `edit_message`, `delete_message`, `report_spam`, `delete_chat_history`, `delete_messages_bulk`, `pin_message`, `unpin_message`, `unpin_all_messages`, `send_typing`, `mark_as_read`, `mark_messages_read`, `reply_to_message`, `create_poll`, `vote_poll`, `send_reaction`, `remove_reaction`, `save_draft`, `clear_draft`, `export_unread_messages`, `export_chat_history`
+
+</details>
+
+<details>
+<summary><strong>Media and documents · 18</strong></summary>
+
+**Read-only** · `get_media_info`, `get_sticker_sets`, `get_gif_search`, `list_photos`, `transcribe_voice`, `open_photo`, `get_photo_sheet`, `view_video`, `inspect_document`
+
+**Additional permissions** · `send_file`, `send_album`, `edit_message_media`, `download_media`, `send_voice`, `upload_file`, `send_sticker`, `send_gif`, `prepare_upload`
+
+</details>
+
+<details>
+<summary><strong>Contacts · 18</strong></summary>
+
+**Read-only** · `list_contacts`, `search_contacts`, `get_contact_ids`, `get_direct_chat_by_contact`, `get_contact_chats`, `get_last_interaction`, `resolve_phone`, `export_contacts`, `get_blocked_users`, `list_contact_aliases`
+
+**Additional permissions** · `add_contact`, `delete_contact`, `block_user`, `unblock_user`, `import_contacts`, `send_contact`, `set_contact_alias`, `delete_contact_alias`
+
+</details>
+
+<details>
+<summary><strong>Groups and channels · 26</strong></summary>
+
+**Read-only** · `get_participants`, `get_admins`, `get_member_admin_status`, `get_banned_users`, `get_recent_actions`
+
+**Additional permissions** · `create_group`, `invite_to_group`, `leave_chat`, `create_channel`, `upgrade_group_to_supergroup`, `edit_chat_title`, `edit_chat_photo`, `edit_chat_about`, `delete_chat_photo`, `promote_admin`, `demote_admin`, `ban_user`, `unban_user`, `remove_user`, `set_default_chat_permissions`, `toggle_slow_mode`, `edit_admin_rights`, `get_invite_link`, `join_chat_by_link`, `export_chat_invite`, `import_chat_invite`
+
+</details>
+
+<details>
+<summary><strong>Folders · 11</strong></summary>
+
+**Read-only** · `get_folder_limits`, `get_folder_snapshot`, `list_folders`, `get_folder`, `get_chatlist_invite`
+
+**Additional permissions** · `update_folder`, `create_folder`, `add_chat_to_folder`, `remove_chat_from_folder`, `delete_folder`, `reorder_folders`
+
+</details>
+
+<details>
+<summary><strong>Profile and privacy · 10</strong></summary>
+
+**Read-only** · `get_privacy_settings`, `get_full_user`, `get_bot_info`, `get_user_photos`, `get_user_status`
+
+**Additional permissions** · `update_profile`, `set_profile_photo`, `delete_profile_photo`, `set_privacy_settings`, `set_bot_commands`
+
+</details>
+
+<details>
+<summary><strong>Events and checkpoints · 8</strong></summary>
+
+**Read-only** · `wait_for_events`, `get_messages_after`, `get_messages_after_batch`, `wait_for_new_message`, `wait_for_settled_message`, `incoming_feed_status`
+
+**Additional permissions** · `enable_incoming_feed`, `disable_incoming_feed`
+
+</details>
+
+<details>
+<summary><strong>Communities · 2</strong></summary>
+
+**Read-only** · `list_communities`, `get_community_chats`
+
+</details>
+
+<details>
+<summary><strong>Statistics · 2</strong></summary>
+
+**Read-only** · `get_channel_stats`, `get_message_stats`
+
+</details>
+
+<details>
+<summary><strong>Quick replies · 2</strong></summary>
+
+**Read-only** · `get_quick_replies`
+
+**Additional permissions** · `set_quick_reply`
+
+</details>
+
+<details>
+<summary><strong>Custom emoji · 3</strong></summary>
+
+**Read-only** · `get_custom_emoji_packs`, `get_custom_emoji_pack`, `preview_custom_emoji`
+
+</details>
+
+<details>
+<summary><strong>Local transfers · 2</strong></summary>
+
+**Read-only** · `prepare_media_stream`
+
+**Additional permissions** · `send_local_document`
+
+</details>
+
+<a id="config"></a>
+
+## Configuration reference
+
+<details>
+<summary><strong>Accounts and sessions</strong></summary>
 
 - For a second account set `TELEGRAM_SESSION_NAME_WORK=work`, run `./telegram-mcp-go login --label work` and retain that setting for the server. Set `TELEGRAM_SESSION_NAME=default` to include the original account alongside labelled sessions. Names are simple filenames inside the sessions directory. Labels are lowercased and hyphens become underscores.
+- With several accounts, most reads without `account` query them in parallel. Specify `account` for writes, `resolve_phone`, `get_messages_after_batch` and previews with `save_path`.
 - `TELEGRAM_EXPECTED_USERNAME` checks identity before serving. Set per-account values with suffixes such as `_WORK`. Device settings include `TELEGRAM_DEVICE_MODEL`, `TELEGRAM_SYSTEM_VERSION`, `TELEGRAM_APP_VERSION`, `TELEGRAM_LANG_CODE`, `TELEGRAM_SYSTEM_LANG_CODE` and `TELEGRAM_LANG_PACK`.
 - An authorized Telethon `TELEGRAM_SESSION_STRING` or `TELEGRAM_SESSION_STRING_WORK` loads in memory. A default `TELEGRAM_SESSION_STRINGS` pool takes precedence over the unsuffixed string. Separate independent sessions for the same account with commas, semicolons or whitespace. Each process locks one free slot locally.
 - Leave `TELEGRAM_SESSION_LOCK=exclusive` unless you understand the risk of duplicate session use. Shared mode permits concurrent access outside pools. Locks do not coordinate across machines or other Telegram clients.
 
-## Transport and limits
+</details>
+
+<details>
+<summary><strong>Connections, timeouts and proxies</strong></summary>
 
 - `--transport http` serves stateless Streamable HTTP at `/mcp`. `--transport sse` serves legacy SSE at `/sse`. Defaults are `MCP_HOST=127.0.0.1` and `MCP_PORT=8765`, overridden by `--host` and `--port`.
 - Set `TELEGRAM_MCP_HTTP_TOKEN` for bearer authentication. It is required for non-loopback binds. Keep the listener local or use a trusted TLS reverse proxy. Plain HTTP exposes the bearer token on the network. Host and Origin default to loopback. Override with comma-separated exact `MCP_ALLOWED_HOSTS` (including port) and `MCP_ALLOWED_ORIGINS` (including scheme).
-- `TELEGRAM_EXPOSED_TOOLS` defaults to `all`. Examples include `read-only`, `none+get_me` and `all-list_accounts`. Unknown tool names fail startup. Use an explicit allowlist such as `none+get_me,list_chats,get_history` to keep the tool list small.
 - `TELEGRAM_TOOL_TIMEOUT_SECONDS` defaults to 55, with zero disabling the deadline. `TELEGRAM_FLOOD_SLEEP_THRESHOLD` defaults to 60 seconds. A shorter tool timeout may cancel a flood wait.
 - Set `TELEGRAM_PROXY_TYPE` to socks5, socks4, http (CONNECT) or mtproxy together with `TELEGRAM_PROXY_HOST` and `TELEGRAM_PROXY_PORT`. Optional settings use the same prefix with USERNAME, PASSWORD, RDNS or SECRET. MTProxy requires SECRET. Account suffixes override global settings.
 
-## Reading and sending
+</details>
 
-1. Call `list_chats` with `{"limit":20,"unread_only":true}`. Use the marked ID exactly as returned. Users have positive IDs, basic groups have negative IDs, and channels and supergroups use the marked channel ID. An @username also works.
-2. Call `get_messages` with `{"chat_id":"@example","page":1,"page_size":20}`. For an older page use `offset_id` with the oldest returned message ID. A forum can be narrowed with `topic_id`. Date filters use UTC unless an explicit offset is provided. Filtered pages can contain fewer messages than requested.
-3. For a conversation summary, ask the MCP client to summarize the returned text, referring to message IDs. History reads do not mark messages as read. Preview `mark_messages_read` with `dry_run=true` to check for gaps before advancing the read marker.
-4. To send a file, configure a dedicated transfer directory with `TELEGRAM_ALLOWED_ROOTS`. Use `TELEGRAM_SERVER_ROOTS_ONLY=1` if you want only the server to select the directories. After checking the recipient, call `send_file` with `{"chat_id":"@example","file_path":"report.pdf","force_document":true}`. File operations are disabled without server roots.
+<details>
+<summary><strong>History and message actions</strong></summary>
+
+- Use `offset_id` with the oldest returned message ID to page backwards. Filter a forum by `topic_id`. Users have positive IDs. Keep the signed IDs returned for groups, channels and supergroups. Dates default to UTC without an explicit offset.
+- Filtered pages can contain fewer results. Preview `mark_messages_read` with `dry_run=true` before advancing the read marker.
 
 History pages and individual ID lookups accept up to 100 messages. The bulk deletion tool checks all requested IDs before deleting in batches of 100. Telegram can still fail after some batches have completed. Inspect the result before retrying any write. For polls, use zero-based option indices and mark quiz answers with `{"text":"answer","correct":true}`.
 
-## Chat and file policies
+</details>
+
+<details>
+<summary><strong>Chat and file policies</strong></summary>
 
 Chat filters do not restrict the two account tools.
 
@@ -89,7 +356,10 @@ Chat filters do not restrict the two account tools.
 
 Transfers are limited to 200 MiB per file, 100 MiB for OGG Opus voice notes and 10 MiB for WebP stickers. Downloads publish complete files without overwriting existing paths. JSON exports are capped at 200 MiB. With `resume=true` (the default), a matching export resumes by skipping completed chat IDs. Use a new output path to refresh a completed chat. When configuring roots, exclude credentials and other sensitive files. The server rejects roots that overlap its configuration directory.
 
-## Contacts and administration
+</details>
+
+<details>
+<summary><strong>Contacts and administration</strong></summary>
 
 - `set_contact_alias` takes an alias and a verified chat ID, @username or international phone number. Subsequent chat lookups accept the alias with normalized case and spacing. Reassigning it requires `replace=true`. Entries are local to the account label and signed-in user ID. They are stored in `aliases.json` in the configuration directory unless `TELEGRAM_ALIASES_FILE` is set. Keep that file private and outside transfer roots.
 - Phone resolution requires a leading + and 7 to 15 digits including country code. Spaces, parentheses, hyphens and periods are accepted. Limit lookup attempts with `TELEGRAM_RESOLVE_PHONE_MAX_PER_DAY` and `TELEGRAM_RESOLVE_PHONE_MIN_INTERVAL_SECONDS`. Zero disables each limit. The local counters reset daily at midnight UTC and are stored in `phone-quota.json` or `TELEGRAM_RESOLVE_PHONE_STATE_FILE`. Importing contacts by phone is disabled when a chat allowlist is active.
@@ -98,13 +368,21 @@ Transfers are limited to 200 MiB per file, 100 MiB for OGG Opus voice notes and 
 - `set_privacy_settings` accepts `status`, `phone` and `profile_photo`. It merges per-user exceptions into existing rules. If a user appears in both lists, `disallow_users` takes precedence. `get_privacy_settings` reads last-seen privacy. Setting bot commands requires a session authenticated as that same bot.
 - For profile and group photos use a JPEG or PNG up to 50 MiB. Pass a photo ID as a decimal string to preserve all digits. Omitting the ID from `delete_profile_photo` deletes the current photo.
 
-## Events and checkpoints
+- Statistics depend on Telegram permissions. Editing a shortcut containing several messages is blocked to avoid losing content.
+
+</details>
+
+<details>
+<summary><strong>Events and checkpoints</strong></summary>
 
 Use `wait_for_events` with `{"after_seq":-1}` to start now. Pass the returned `boot` and use `last_seq` as the next `after_seq`. Each account keeps a volatile log of private and group message metadata. `TELEGRAM_EVENT_LOG_SIZE` defaults to 2000 entries. Zero disables cursor reads. If `gap` or `reset` is true, reconcile from history. Save each chat's `next_after_id` from `get_messages_after`. For up to 20 chats use `get_messages_after_batch` with `{"checkpoints":[{"chat_id":42,"after_id":120}]}`. Specify the account when tracking multiple accounts.
 
 `wait_for_new_message` lists pending chats. `wait_for_settled_message` consumes one burst after a quiet period (default 6 seconds). The optional JSONL feed consumes the same queue. Choose one consumer. Enable it with `enable_incoming_feed` or `TELEGRAM_EVENT_FEED=true` with event tools exposed. The default file is `incoming_feed.jsonl` in the user configuration directory. Set `TELEGRAM_EVENT_FEED_FILE` to an absolute path in an existing private directory outside transfer roots. Protect and rotate this file. It contains identifiers and counts, with no message bodies.
 
-## Media and transcription
+</details>
+
+<details>
+<summary><strong>Media and transcription</strong></summary>
 
 - `open_photo` returns the current profile photo, a photo ID among the first 100 results, or a message photo. `get_photo_sheet` combines up to 24 images. To save a photo or emoji preview, expose `download_media` and provide a `save_path` under an allowed root.
 - `inspect_document` returns images or up to 60,000 characters of text. Install Poppler (`pdftotext` and `pdftoppm`) for PDF text from the first 100 pages or a first-page preview when no text is found.
@@ -112,7 +390,10 @@ Use `wait_for_events` with `{"after_seq":-1}` to start now. Pass the returned `b
 - Transcription is disabled until you configure `TELEGRAM_TRANSCRIBE_ENGINE`. Use `telegram` for Telegram voice and video notes or `whisper` for the local Whisper CLI (`TELEGRAM_TRANSCRIBE_WHISPER_MODEL=small`). The latter may download model weights on first use.
 - Selecting `groq` with `GROQ_API_KEY` or `openai` with `TELEGRAM_TRANSCRIBE_OPENAI_URL` permits sending audio to that provider, including audio from `view_video` by default, even in read-only mode. The OpenAI-compatible endpoint requires HTTPS or loopback HTTP. Configure `TELEGRAM_TRANSCRIBE_OPENAI_API_KEY` and `TELEGRAM_TRANSCRIBE_OPENAI_MODEL` as needed. Tool calls cannot switch providers. Set `TELEGRAM_TRANSCRIBE=off` to disable all engines.
 
-## HTTP transfers
+</details>
+
+<details>
+<summary><strong>HTTP transfers</strong></summary>
 
 These three tools require `--transport http`. Keep upload URLs and stream tokens private and out of access logs.
 
@@ -121,6 +402,33 @@ These three tools require `--transport http`. Keep upload URLs and stream tokens
 - For an inbound MP4, MOV or voice message, grant `{"account":"demo","chat_id":42,"message_ids":[123],"expires":0}`. Replace zero with a future Unix timestamp in seconds within one hour. Use the returned bearer once within 60 seconds with `POST /media/stream`. Resume offsets must be multiples of 512 KiB.
 - To send an MP4 as a document, grant `{"action":"send_document","account":"demo","chat_id":42,"path":"/private/clip.mp4","size":12345,"sha256":"<hex>","expires":0}`. Supply the exact path, byte count, lowercase SHA-256 and an expiry within 30 minutes. The server consumes the grant before uploading. Check the destination before retrying any uncertain delivery.
 
-## Checks
+</details>
 
-Run `go test ./...` and `go vet ./...`. Tests exercise stdio, HTTP and SSE using fake profiles. RPC tests use in-memory responses for chat, contact, profile, folder, group, message and file operations. Install FFmpeg, Ghostscript and Poppler to include the video and PDF fixtures. No Telegram credentials are needed. CI builds Linux amd64, macOS arm64 and Windows amd64. See LICENSE and NOTICE for Apache-2.0 attribution.
+<a id="help"></a>
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Session in use or no free pool slot | Stop the process holding the session. For concurrent clients use one HTTP server. |
+| Unauthorized session | Check the OS user and account label, then run `login --qr` in a private terminal. |
+| HTTP 401 or 403 | Check the bearer value for 401 and Host or Origin for 403 on `/mcp`. |
+| Missing tool | Check the server environment, restart it and refresh the client's tool list. |
+| File access denied | Check the effective roots, extension filter and destination. Existing downloads are never overwritten. |
+
+<a id="dev"></a>
+
+## Development
+
+```sh
+go mod verify
+go vet ./...
+go test ./...
+go test -race -cover ./...
+```
+
+Tests use mock Telegram responses. Install FFmpeg, Ghostscript and Poppler for the video and PDF tests. [CI](.github/workflows/ci.yml) builds Linux amd64, macOS arm64 and Windows amd64.
+
+Built with [gotd](https://github.com/gotd/td) and the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk). This independent Go implementation follows the 167 tool names in [chigwell/telegram-mcp at db0b194](https://github.com/chigwell/telegram-mcp/tree/db0b1944bb396c538b75e9e7befe54013c64a737). Response formats, session storage and configuration can differ.
+
+[Apache License 2.0](LICENSE) · [NOTICE](NOTICE)
