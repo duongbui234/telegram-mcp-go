@@ -22,7 +22,7 @@ Connect your Telegram account to an AI assistant through the Model Context Proto
 
 ## Quick start
 
-**Using a prebuilt ZIP?** Extract it to a permanent directory, open a terminal there and skip to step 2. Keep the executable at that path after installation.
+**Using a prebuilt ZIP?** Download the archive for your OS from [Releases](https://github.com/duongbui234/telegram-mcp-go/releases/latest) and check it against `SHA256SUMS`. Extract it to a permanent directory, open a terminal there and skip to step 2. Keep the executable at that path after installation.
 
 ### 1. Build the server
 

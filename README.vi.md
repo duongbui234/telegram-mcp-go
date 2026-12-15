@@ -22,7 +22,7 @@ Kết nối tài khoản Telegram của bạn với trợ lý AI qua Model Conte
 
 ## Bắt đầu
 
-**Nếu đã có bản ZIP**, giải nén vào thư mục cố định, mở terminal tại đó và bắt đầu từ bước 2. Giữ nguyên đường dẫn chương trình sau khi cài đặt.
+**Dùng bản ZIP dựng sẵn:** tải file ZIP đúng hệ điều hành tại [Releases](https://github.com/duongbui234/telegram-mcp-go/releases/latest) và đối chiếu với `SHA256SUMS`. Giải nén vào thư mục cố định, mở terminal tại đó và bắt đầu từ bước 2. Giữ nguyên đường dẫn chương trình sau khi cài đặt.
 
 ### 1. Biên dịch chương trình
 
