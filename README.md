@@ -30,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/duongbui234/telegram-mcp-go/main/in
 ### Windows PowerShell
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/duongbui234/telegram-mcp-go/main/install.ps1)))
+iex (irm https://raw.githubusercontent.com/duongbui234/telegram-mcp-go/main/install.ps1)
 ```
 
 Open a new terminal and run:
