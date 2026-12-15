@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,8 +46,8 @@ func TestBridge(t *testing.T) {
 	if count, err := Check(ctx, ts.URL+"/mcp", "secret"); err != nil || count != 1 {
 		t.Fatalf("service status: %d tools, %v", count, err)
 	}
-	if _, err := Check(ctx, ts.URL+"/mcp", "wrong"); err == nil {
-		t.Fatal("accepted wrong token")
+	if _, err := Check(ctx, ts.URL+"/mcp", "wrong"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("wrong token: %v", err)
 	}
 	client, local := mcp.NewInMemoryTransports()
 	done := make(chan error, 1)

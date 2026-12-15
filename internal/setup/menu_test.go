@@ -13,7 +13,7 @@ func TestMenuNavigation(t *testing.T) {
 	for _, input := range []string{"v\n2\n4\n0\n", "v\n2\n4\n"} {
 		var output bytes.Buffer
 		bin := filepath.Join(t.TempDir(), "Telegram MCP Go")
-		menu := terminalMenu{t.TempDir(), bin, bufio.NewReader(strings.NewReader(input)), &output, false}
+		menu := terminalMenu{dir: t.TempDir(), exe: bin, input: bufio.NewReader(strings.NewReader(input)), out: &output}
 		if err := menu.run(t.Context()); err != nil {
 			t.Fatal(err)
 		}

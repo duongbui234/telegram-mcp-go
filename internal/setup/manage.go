@@ -30,7 +30,7 @@ import (
 const Usage = `telegram-mcp-go menu [--vi|--en]
 telegram-mcp-go setup
 telegram-mcp-go login [--qr] [--label name]
-telegram-mcp-go service install|start|stop|status|uninstall
+telegram-mcp-go service install|start|restart|stop|status|uninstall
 telegram-mcp-go configure codex|claude-code|claude-desktop
 telegram-mcp-go bridge
 telegram-mcp-go [--transport stdio|http|sse] [directories...]`

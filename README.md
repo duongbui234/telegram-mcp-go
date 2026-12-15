@@ -102,7 +102,7 @@ Keep the executable in a stable location. Stop any existing Telegram MCP process
 
 On Windows replace `./telegram-mcp-go` with `.\telegram-mcp-go.exe` in all examples. The service runs as the signed-in user, binds to `http://127.0.0.1:8765/mcp` and holds an exclusive session lock. macOS starts the agent during installation. Process environment variables override `.env`. The managed service uses `http.env` for authentication.
 
-Use `service stop` to stop the process or `service uninstall` to remove autostart as well. Uninstall keeps your credentials, session and client entries. If you installed a service manually, manage that definition separately.
+Use `service restart` to reload configuration, `service stop` to stop the process or `service uninstall` to remove autostart as well. Uninstall keeps your credentials, session and client entries. If you installed a service manually, manage that definition separately.
 
 ### 4. Register your clients
 
@@ -451,7 +451,8 @@ These three tools require `--transport http`. Keep upload URLs and stream tokens
 | --- | --- |
 | Session in use or no free pool slot | Stop the process holding the session. For concurrent clients use one HTTP server. |
 | Unauthorized session | Check the OS user and account label, then run `login --qr` in a private terminal. |
-| HTTP 401 or 403 | Check the bearer value for 401 and Host or Origin for 403 on `/mcp`. |
+| HTTP 401 after reinstalling | Select **3 Start the service** in the menu to reload the token from `http.env`. Reopen bridge clients and update the saved token on clients that connect directly. |
+| HTTP 403 | Check the Host or Origin on `/mcp`. |
 | Missing tool | Check the server environment, restart it and refresh the client's tool list. |
 | File access denied | Check the effective roots, extension filter and destination. Existing downloads are never overwritten. |
 

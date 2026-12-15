@@ -9,12 +9,23 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-type bearer string
+// ErrUnauthorized reports that the HTTP service rejected the token used by Check.
+var ErrUnauthorized = errors.New("HTTP 401: the service rejected the bearer token")
+
+type bearer struct {
+	token       string
+	checkStatus bool
+}
 
 func (b bearer) RoundTrip(req *http.Request) (*http.Response, error) {
 	r := req.Clone(req.Context())
-	r.Header.Set("Authorization", "Bearer "+string(b))
-	return http.DefaultTransport.RoundTrip(r)
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	resp, err := http.DefaultTransport.RoundTrip(r)
+	if err == nil && b.checkStatus && resp.StatusCode == http.StatusUnauthorized {
+		resp.Body.Close()
+		return nil, ErrUnauthorized
+	}
+	return resp, err
 }
 
 // Bridge relays stdio to the HTTP service at url. The client sees stdio;
@@ -32,7 +43,7 @@ func Relay(ctx context.Context, local mcp.Transport, url, token string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := localHTTP(url, token).Connect(ctx)
+	out, err := localHTTP(url, bearer{token: token}).Connect(ctx)
 	if err != nil {
 		return err
 	}
@@ -63,9 +74,9 @@ func Relay(ctx context.Context, local mcp.Transport, url, token string) error {
 	}
 }
 
-func localHTTP(url, token string) *mcp.StreamableClientTransport {
+func localHTTP(url string, auth bearer) *mcp.StreamableClientTransport {
 	return &mcp.StreamableClientTransport{Endpoint: url, DisableStandaloneSSE: true, HTTPClient: &http.Client{
-		Transport:     bearer(token),
+		Transport:     auth,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
@@ -73,7 +84,7 @@ func localHTTP(url, token string) *mcp.StreamableClientTransport {
 // Check connects to the shared service and checks that it advertises tools.
 func Check(ctx context.Context, url, token string) (int, error) {
 	client := mcp.NewClient(&mcp.Implementation{Name: "telegram-mcp-go setup"}, nil)
-	session, err := client.Connect(ctx, localHTTP(url, token), nil)
+	session, err := client.Connect(ctx, localHTTP(url, bearer{token: token, checkStatus: true}), nil)
 	if err != nil {
 		return 0, err
 	}

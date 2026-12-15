@@ -22,10 +22,10 @@ import (
 const apps = "1  Codex CLI\n2  Claude Code\n3  Claude Desktop\n4  T3 Code"
 
 type terminalMenu struct {
-	dir, exe string
-	input    *bufio.Reader
-	out      io.Writer
-	vi       bool
+	dir, exe, endpoint string
+	input              *bufio.Reader
+	out                io.Writer
+	vi                 bool
 }
 
 // Menu manages the shared service from an interactive terminal.
@@ -54,7 +54,7 @@ func Menu(ctx context.Context, dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	m := terminalMenu{dir, exe, bufio.NewReader(os.Stdin), os.Stderr, vi}
+	m := terminalMenu{dir, exe, Endpoint, bufio.NewReader(os.Stdin), os.Stderr, vi}
 	return m.run(ctx)
 }
 
@@ -124,7 +124,14 @@ func (m *terminalMenu) run(ctx context.Context) error {
 }
 
 func (m *terminalMenu) firstRun(ctx context.Context) error {
-	if _, err := m.check(ctx); err == nil {
+	_, checkErr := m.check(ctx)
+	if checkErr == nil {
+		return m.connectApp(ctx)
+	}
+	if errors.Is(checkErr, transport.ErrUnauthorized) {
+		if err := m.startService(ctx); err != nil {
+			return err
+		}
 		return m.connectApp(ctx)
 	}
 	m.say("\n[1/4] Telegram application credentials", "\n[1/4] Thông tin ứng dụng Telegram")
@@ -173,28 +180,39 @@ func (m *terminalMenu) check(ctx context.Context) (int, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	return transport.Check(ctx, Endpoint, token)
+	return transport.Check(ctx, m.endpoint, token)
 }
 
 func (m *terminalMenu) showStatus(tools int, err error) {
 	if err != nil {
 		m.say("Service: unavailable (%v)", "Dịch vụ: chưa kết nối được (%v)", err)
+		if errors.Is(err, transport.ErrUnauthorized) {
+			m.say("Press 3 to reload the local MCP token.", "Nhấn 3 để dịch vụ nạp lại token MCP.")
+		}
 		return
 	}
 	m.say("Service: connected · %d tools", "Dịch vụ: đã kết nối · %d tool", tools)
 }
 
 func (m *terminalMenu) startService(ctx context.Context) error {
-	if tools, err := m.check(ctx); err == nil {
+	tools, checkErr := m.check(ctx)
+	switch {
+	case checkErr == nil:
 		m.showStatus(tools, nil)
 		return nil
-	}
-	if err := service(ctx, m.dir, m.exe, "install"); err != nil {
-		return err
-	}
-	if runtime.GOOS != "darwin" {
-		if err := service(ctx, m.dir, m.exe, "start"); err != nil {
+	case errors.Is(checkErr, transport.ErrUnauthorized):
+		m.say("Restarting the service to reload the local MCP token.", "Đang khởi động lại dịch vụ để nạp token MCP.")
+		if err := service(ctx, m.dir, m.exe, "restart"); err != nil {
+			return fmt.Errorf("cannot reload the MCP token: %w", err)
+		}
+	default:
+		if err := service(ctx, m.dir, m.exe, "install"); err != nil {
 			return err
+		}
+		if runtime.GOOS != "darwin" {
+			if err := service(ctx, m.dir, m.exe, "start"); err != nil {
+				return err
+			}
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
@@ -205,9 +223,12 @@ func (m *terminalMenu) startService(ctx context.Context) error {
 			m.showStatus(tools, nil)
 			return nil
 		}
+		if errors.Is(err, transport.ErrUnauthorized) {
+			return fmt.Errorf("%s still rejects the local MCP token: %w", m.endpoint, err)
+		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("service did not respond at %s: %w", Endpoint, err)
+			return fmt.Errorf("service did not respond at %s: %w", m.endpoint, err)
 		case <-time.After(500 * time.Millisecond):
 		}
 	}

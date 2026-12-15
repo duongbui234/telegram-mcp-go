@@ -21,7 +21,7 @@ const agent = "io.github.duongbui234.telegram-mcp-go"
 
 func service(ctx context.Context, dir, exe, action string) error {
 	switch action {
-	case "install", "start":
+	case "install", "start", "restart":
 		if _, err := HTTPToken(dir); err != nil {
 			return err
 		}
@@ -53,13 +53,13 @@ func service(ctx context.Context, dir, exe, action string) error {
 			return err
 		}
 	}
-	if action == "install" || action == "uninstall" {
+	if action == "install" || action == "restart" || action == "uninstall" {
 		existing, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
 		if string(existing) != body {
-			return fmt.Errorf("Refusing to replace or remove a different service definition at %s", path)
+			return fmt.Errorf("refusing to %s a different service definition at %s", action, path)
 		}
 	}
 	if runtime.GOOS == "linux" {
@@ -90,6 +90,13 @@ func service(ctx context.Context, dir, exe, action string) error {
 			return run("launchctl", "bootstrap", domain, path)
 		}
 		return run("launchctl", "kickstart", target)
+	case "restart":
+		if loaded() {
+			if err := run("launchctl", "bootout", target); err != nil {
+				return err
+			}
+		}
+		return run("launchctl", "bootstrap", domain, path)
 	case "status":
 		return run("launchctl", "print", target)
 	case "stop":
@@ -165,6 +172,16 @@ switch ($env:TG_MCP_ACTION) {
   }
  }
  'start' { Start-ScheduledTask -InputObject $task }
+ 'restart' {
+  if ($task.State -eq 'Running') {
+   Stop-ScheduledTask -InputObject $task
+   for ($i = 0; $i -lt 30 -and (Get-ScheduledTask -TaskName $name -TaskPath '\').State -eq 'Running'; $i++) {
+    Start-Sleep -Milliseconds 100
+   }
+   if ((Get-ScheduledTask -TaskName $name -TaskPath '\').State -eq 'Running') { throw 'Telegram MCP Go did not stop' }
+  }
+  Start-ScheduledTask -InputObject $task
+ }
  'stop' { Stop-ScheduledTask -InputObject $task }
  'status' { $task | Select-Object TaskName,State }
  'uninstall' {

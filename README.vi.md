@@ -101,7 +101,7 @@ Trên điện thoại, mở **Telegram → Cài đặt → Thiết bị → Liê
 
 Trên Windows, thay `./telegram-mcp-go` bằng `.\telegram-mcp-go.exe` trong các ví dụ. Dịch vụ chạy theo tài khoản đăng nhập, lắng nghe tại `http://127.0.0.1:8765/mcp` và giữ khoá phiên độc quyền. macOS khởi động LaunchAgent ngay khi cài. Biến môi trường của tiến trình được ưu tiên hơn `.env`. Dịch vụ dùng `http.env` để xác thực.
 
-Dùng `service stop` để dừng tiến trình hoặc `service uninstall` để gỡ cả cấu hình tự khởi động. Lệnh gỡ giữ nguyên thông tin đăng nhập, phiên và cấu hình client. Dịch vụ đã cài thủ công vẫn được quản lý riêng.
+Dùng `service restart` để nạp lại cấu hình, `service stop` để dừng tiến trình hoặc `service uninstall` để gỡ cả cấu hình tự khởi động. Lệnh gỡ giữ nguyên thông tin đăng nhập, phiên và cấu hình client. Dịch vụ đã cài thủ công vẫn được quản lý riêng.
 
 ### 4. Cấu hình client
 
@@ -447,7 +447,8 @@ Ba tool này yêu cầu `--transport http`. Giữ kín URL tải lên và token 
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Phiên đang bận            | Dừng tiến trình giữ phiên. Nếu cần nhiều client cùng lúc, dùng chung một server HTTP.               |
 | Phiên chưa xác thực      | Kiểm tra người dùng hệ điều hành và nhãn tài khoản rồi chạy `login --qr` trong terminal riêng. |
-| HTTP 401 hoặc 403           | Với `/mcp`, kiểm tra token nếu gặp 401 và Host hoặc Origin nếu gặp 403.                               |
+| HTTP 401 sau khi cài lại | Chọn **3 Bật dịch vụ** trong menu để nạp lại token từ `http.env`. Mở lại client dùng bridge và cập nhật token đã lưu ở các client kết nối trực tiếp. |
+| HTTP 403 | Kiểm tra Host hoặc Origin khi gọi `/mcp`. |
 | Thiếu tool                  | Kiểm tra biến môi trường, khởi động lại server và nạp lại danh sách tool trên client.             |
 | Bị từ chối truy cập file | Kiểm tra thư mục được phép, đuôi file và đường dẫn đích. Server không ghi đè file đã tải. |
 
