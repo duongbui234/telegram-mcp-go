@@ -1,0 +1,5 @@
+telegram-mcp-go
+An independent Go implementation based on chigwell/telegram-mcp
+https://github.com/chigwell/telegram-mcp (Apache License 2.0)
+Reference revision db0b1944bb396c538b75e9e7befe54013c64a737.
+The implementation, session format and transport configuration have been adapted for Go.

@@ -1,0 +1,10 @@
+.env*
+*.session*
+*.json
+*.lock
+*.log
+sessions/
+telegram-mcp-go
+*.exe
+dist/
+HANDOFF.md
