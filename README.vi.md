@@ -22,67 +22,81 @@ Kết nối tài khoản Telegram của bạn với trợ lý AI qua Model Conte
 
 ## Bắt đầu
 
+**Nếu đã có bản ZIP**, giải nén vào thư mục cố định, mở terminal tại đó và bắt đầu từ bước 2. Giữ nguyên đường dẫn chương trình sau khi cài đặt.
+
 ### 1. Biên dịch chương trình
 
-Cài [Go 1.26 trở lên](https://go.dev/dl/) và Git. Các lệnh dưới đây dùng shell trên Linux hoặc macOS.
+Cài [Go 1.26 trở lên](https://go.dev/dl/) và Git. Trên Windows, dùng PowerShell và biên dịch với đuôi .exe.
 
 ```sh
 git clone https://github.com/duongbui234/telegram-mcp-go.git
 cd telegram-mcp-go
-go build -o telegram-mcp-go .
-pwd
+go build .
 ```
 
-### 2. Khai báo thông tin ứng dụng Telegram
+### 2. Tạo cấu hình
 
-Đăng nhập [my.telegram.org/apps](https://my.telegram.org/apps), chọn **API development tools** và tạo ứng dụng nếu chưa có. Chép `api_id` và `api_hash` vào file cấu hình riêng. Bạn không cần token của bot.
+Lấy `api_id` và `api_hash` từ [Telegram API development tools](https://my.telegram.org/apps). Chạy hai lệnh tương ứng với hệ điều hành trong terminal riêng rồi nhập hai giá trị khi được hỏi.
+
+**Linux · macOS**
 
 ```sh
-config="${XDG_CONFIG_HOME:-$HOME/.config}/telegram-mcp-go"
-if [ "$(uname -s)" = Darwin ]; then
-  config="$HOME/Library/Application Support/telegram-mcp-go"
-fi
-mkdir -p "$config"
-chmod 700 "$config"
-touch "$config/.env"
-chmod 600 "$config/.env"
-"${EDITOR:-vi}" "$config/.env"
-```
-
-Thay hai giá trị mẫu trước khi lưu.
-
-```dotenv
-TELEGRAM_API_ID=<api_id>
-TELEGRAM_API_HASH=<api_hash>
-TELEGRAM_EXPOSED_TOOLS=read-only
-```
-
-| OS | `.env` |
-| --- | --- |
-| Linux | `$XDG_CONFIG_HOME/telegram-mcp-go/.env` hoặc `~/.config/telegram-mcp-go/.env` |
-| macOS | `~/Library/Application Support/telegram-mcp-go/.env` |
-| Windows | `%AppData%\telegram-mcp-go\.env` |
-
-Server chỉ đọc `.env` trong thư mục cấu hình này. Biến môi trường của tiến trình được ưu tiên. Trên Windows, dùng `go build -o telegram-mcp-go.exe .` rồi chạy `.\telegram-mcp-go.exe` trong PowerShell.
-
-### 3. Đăng nhập lần đầu
-
-```sh
+./telegram-mcp-go setup
 ./telegram-mcp-go login --qr
 ```
 
-Trên điện thoại, mở **Telegram → Cài đặt → Thiết bị → Liên kết thiết bị máy tính**. Quét mã QR và nhập mật khẩu xác minh hai bước trong terminal nếu được hỏi. Nếu muốn đăng nhập bằng số điện thoại và mã xác nhận, chạy `./telegram-mcp-go login`.
+**Windows · PowerShell**
 
-```text
-Telegram login verified.
+```powershell
+.\telegram-mcp-go.exe setup
+.\telegram-mcp-go.exe login --qr
 ```
 
+Trên điện thoại, mở **Telegram → Cài đặt → Thiết bị → Liên kết thiết bị máy tính** rồi quét mã QR. Nhập mật khẩu xác minh hai bước nếu được hỏi. Bỏ `--qr` nếu muốn dùng số điện thoại và mã xác nhận. Chờ thông báo `Telegram login verified.` trước khi cài dịch vụ.
+
+`setup` tạo `.env` với `TELEGRAM_EXPOSED_TOOLS=read-only` và sinh Bearer Token ngẫu nhiên trong `http.env`. Các file đã có được giữ nguyên. Khi cài tự động, có thể truyền `TELEGRAM_API_ID` và `TELEGRAM_API_HASH` qua biến môi trường.
+
+| Hệ điều hành | Thư mục cấu hình | Dịch vụ chạy nền |
+| --- | --- | --- |
+| Linux | `$XDG_CONFIG_HOME/telegram-mcp-go` hoặc `~/.config/telegram-mcp-go` | systemd theo người dùng |
+| macOS | `~/Library/Application Support/telegram-mcp-go` | launchd LaunchAgent |
+| Windows | `%AppData%\telegram-mcp-go` | Task Scheduler khi người dùng đăng nhập |
+
 > [!CAUTION]
-> Giữ kín mã QR, mã đăng nhập, `.env` và `sessions/default.json`. Người có phiên đăng nhập hợp lệ có thể truy cập tài khoản. Đừng dán các thông tin này vào chat AI, báo lỗi hoặc cấu hình MCP client.
+> Giữ kín mã đăng nhập, `.env`, `http.env` và `sessions/default.json`. Người có phiên hợp lệ có thể truy cập tài khoản.
+
+### 3. Chạy một server dùng chung
+
+Đặt chương trình ở đường dẫn cố định. Dừng tiến trình Telegram MCP đang giữ phiên này trước khi chuyển sang dịch vụ. Bỏ qua bước này nếu đã chạy server dùng chung tại `127.0.0.1:8765` với cùng token trong `http.env`.
+
+```sh
+./telegram-mcp-go service install
+./telegram-mcp-go service start
+./telegram-mcp-go service status
+```
+
+Trên Windows, thay `./telegram-mcp-go` bằng `.\telegram-mcp-go.exe` trong các ví dụ. Dịch vụ chạy theo tài khoản đăng nhập, lắng nghe tại `http://127.0.0.1:8765/mcp` và giữ khoá phiên độc quyền. macOS khởi động LaunchAgent ngay khi cài. Biến môi trường của tiến trình được ưu tiên hơn `.env`. Dịch vụ dùng `http.env` để xác thực.
+
+Dùng `service stop` để dừng tiến trình hoặc `service uninstall` để gỡ cả cấu hình tự khởi động. Lệnh gỡ giữ nguyên thông tin đăng nhập, phiên và cấu hình client. Dịch vụ đã cài thủ công vẫn được quản lý riêng.
+
+### 4. Cấu hình client
+
+Chỉ chạy lệnh cho các client bạn sử dụng. Thoát Claude Desktop trước khi cập nhật cấu hình.
+
+```sh
+./telegram-mcp-go configure codex
+./telegram-mcp-go configure claude-code
+./telegram-mcp-go configure claude-desktop
+```
+
+Hai lệnh đầu yêu cầu CLI tương ứng có trong `PATH` và dùng cấu hình MCP toàn cục của người dùng. Lệnh cho Desktop cập nhật `Claude/claude_desktop_config.json` trong thư mục cấu hình hệ điều hành. Nếu đã có cấu hình `telegram` khác, chương trình sẽ giữ nguyên. Bạn có thể tiếp tục sử dụng cấu hình cũ nếu nó đã kết nối đúng server.
+
+Khởi động lại client rồi kiểm tra `get_me`. Mỗi client chạy `telegram-mcp-go bridge` qua stdio. Cầu nối đọc `http.env` và chuyển yêu cầu MCP tới dịch vụ HTTP chung. Cầu nối không mở phiên Telegram mới và không phụ thuộc vào cấu hình shell hay proxy Node.js.
+
 
 <a id="connect"></a>
 
-## Kết nối MCP client
+## Cấu hình client thủ công
 
 | Nhu cầu | Giao thức | Ai khởi chạy server? |
 | --- | --- | --- |
@@ -117,7 +131,7 @@ flowchart LR
     M -->|MTProto| T["Telegram"]
 ```
 
-Dừng các tiến trình stdio đang dùng phiên này. Tạo token ngẫu nhiên trên máy, ví dụ bằng `openssl rand -hex 32`. Lưu token vào biến `TELEGRAM_MCP_HTTP_TOKEN` trong `.env` riêng của server. Giữ `TELEGRAM_SESSION_LOCK=exclusive`.
+Nếu dịch vụ đã chạy, bỏ qua bước khởi động thủ công dưới đây và dùng token hiện có. Nếu chưa, dừng các tiến trình stdio đang dùng phiên này. Tạo token ngẫu nhiên trên máy, ví dụ bằng `openssl rand -hex 32`. Lưu token vào biến `TELEGRAM_MCP_HTTP_TOKEN` trong `.env` riêng của server. Giữ `TELEGRAM_SESSION_LOCK=exclusive`.
 
 ```sh
 ./telegram-mcp-go --transport http --host 127.0.0.1 --port 8765
@@ -396,7 +410,7 @@ Gọi `wait_for_events` với `{"after_seq":-1}` để bắt đầu từ hiện 
 Ba tool này yêu cầu `--transport http`. Giữ kín URL tải lên và token đọc luồng. Loại các giá trị đó khỏi nhật ký truy cập.
 
 - `prepare_upload` yêu cầu `TELEGRAM_MEDIA_BASE_URL` (HTTPS hoặc HTTP loopback) và một thư mục được phép. Với client không lưu trạng thái, dùng thư mục do server quy định hoặc bật cơ chế dự phòng. Gửi PUT tối đa 200 MiB tới URL dùng một lần trong vòng một giờ. File nằm trên máy đến khi được xoá. Muốn gửi lên Telegram cần gọi tool gửi riêng.
-- `prepare_media_stream` và `send_local_document` yêu cầu kết nối loopback trực tiếp, nhãn tài khoản và ID số của người dùng trong chat riêng. Đặt `TELEGRAM_LOCAL_STREAM_GRANT` thành đường dẫn tuyệt đối ngoài thư mục truyền file. Tạo file JSON trên máy thuộc sở hữu người chạy server, quyền 0600 và không dùng liên kết tượng trưng. Cơ chế kiểm tra chủ sở hữu yêu cầu Unix, không hỗ trợ Windows.
+- `prepare_media_stream` và `send_local_document` yêu cầu kết nối loopback trực tiếp, nhãn tài khoản và ID số của người dùng trong chat riêng. Đặt `TELEGRAM_LOCAL_STREAM_GRANT` thành đường dẫn tuyệt đối ngoài thư mục truyền file. Tạo file JSON thuộc sở hữu người chạy server và không dùng liên kết tượng trưng. Trên Unix dùng quyền 0600. Trên Windows chỉ cấp quyền cho chủ sở hữu, SYSTEM và nhóm Administrators cục bộ.
 - Để đọc MP4, MOV hoặc tin thoại nhận được, dùng `{"account":"demo","chat_id":42,"message_ids":[123],"expires":0}`. Thay 0 bằng thời điểm hết hạn Unix theo giây trong vòng một giờ tới. Dùng Bearer Token trả về một lần trong 60 giây với `POST /media/stream`. Vị trí đọc tiếp phải là bội số của 512 KiB.
 - Để gửi MP4 dưới dạng tài liệu, dùng `{"action":"send_document","account":"demo","chat_id":42,"path":"/private/clip.mp4","size":12345,"sha256":"<hex>","expires":0}`. Điền đúng đường dẫn, số byte, SHA-256 viết thường và thời điểm hết hạn trong vòng 30 phút tới. Server xoá file cấp quyền trước khi tải lên. Kiểm tra chat đích trước khi gửi lại nếu chưa rõ kết quả.
 

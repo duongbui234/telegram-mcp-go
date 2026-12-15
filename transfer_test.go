@@ -11,7 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
+
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -100,11 +100,14 @@ func TestTransferHTTP(t *testing.T) {
 	if b, e := os.ReadFile(slot["file_path"].(string)); e != nil || string(b) != "test contents" {
 		t.Fatal(e)
 	}
-	if runtime.GOOS == "windows" {
-		return
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	dir := t.TempDir()
 	path := filepath.Join(dir, "grant.json")
+	if err := createPrivate(path, ""); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("TELEGRAM_LOCAL_STREAM_GRANT", path)
 	write := func(g grant) {
 		b, e := json.Marshal(g)

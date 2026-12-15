@@ -22,67 +22,81 @@ Connect your Telegram account to an AI assistant through the Model Context Proto
 
 ## Quick start
 
+**Using a prebuilt ZIP?** Extract it to a permanent directory, open a terminal there and skip to step 2. Keep the executable at that path after installation.
+
 ### 1. Build the server
 
-Install [Go 1.26 or newer](https://go.dev/dl/) and Git. The commands below use a Unix shell.
+Install [Go 1.26 or newer](https://go.dev/dl/) and Git. On Windows use PowerShell and build with the .exe suffix.
 
 ```sh
 git clone https://github.com/duongbui234/telegram-mcp-go.git
 cd telegram-mcp-go
-go build -o telegram-mcp-go .
-pwd
+go build .
 ```
 
-### 2. Add your Telegram credentials
+### 2. Set up credentials
 
-Sign in at [my.telegram.org/apps](https://my.telegram.org/apps), open **API development tools** and create an application if needed. Copy `api_id` and `api_hash` into your private configuration file. You do not need a bot token.
+Get `api_id` and `api_hash` from [Telegram API development tools](https://my.telegram.org/apps). In a private terminal, run the two commands for your platform. Enter both values when prompted.
+
+**Linux · macOS**
 
 ```sh
-config="${XDG_CONFIG_HOME:-$HOME/.config}/telegram-mcp-go"
-if [ "$(uname -s)" = Darwin ]; then
-  config="$HOME/Library/Application Support/telegram-mcp-go"
-fi
-mkdir -p "$config"
-chmod 700 "$config"
-touch "$config/.env"
-chmod 600 "$config/.env"
-"${EDITOR:-vi}" "$config/.env"
-```
-
-Replace both placeholders before saving.
-
-```dotenv
-TELEGRAM_API_ID=<api_id>
-TELEGRAM_API_HASH=<api_hash>
-TELEGRAM_EXPOSED_TOOLS=read-only
-```
-
-| OS | `.env` |
-| --- | --- |
-| Linux | `$XDG_CONFIG_HOME/telegram-mcp-go/.env` or `~/.config/telegram-mcp-go/.env` |
-| macOS | `~/Library/Application Support/telegram-mcp-go/.env` |
-| Windows | `%AppData%\telegram-mcp-go\.env` |
-
-The server reads `.env` only from this directory. Process environment variables take precedence. On Windows build with `go build -o telegram-mcp-go.exe .` and use `.\telegram-mcp-go.exe` in PowerShell.
-
-### 3. Sign in once
-
-```sh
+./telegram-mcp-go setup
 ./telegram-mcp-go login --qr
 ```
 
-On your phone open **Telegram → Settings → Devices → Link Desktop Device**. Scan the code and enter your two-step password in the terminal if prompted. For phone and code login, run `./telegram-mcp-go login` instead.
+**Windows · PowerShell**
 
-```text
-Telegram login verified.
+```powershell
+.\telegram-mcp-go.exe setup
+.\telegram-mcp-go.exe login --qr
 ```
 
+On your phone, open **Telegram → Settings → Devices → Link Desktop Device** and scan the QR code. Enter your two-step password if prompted. For phone and code login, omit `--qr`. Wait for `Telegram login verified.` before installing the service.
+
+`setup` creates `.env` with `TELEGRAM_EXPOSED_TOOLS=read-only` and generates a random bearer token in `http.env`. Existing files are preserved. For unattended setup, provide `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` through the environment.
+
+| OS | Configuration directory | Background service |
+| --- | --- | --- |
+| Linux | `$XDG_CONFIG_HOME/telegram-mcp-go` or `~/.config/telegram-mcp-go` | systemd user unit |
+| macOS | `~/Library/Application Support/telegram-mcp-go` | launchd LaunchAgent |
+| Windows | `%AppData%\telegram-mcp-go` | Task Scheduler, at user logon |
+
 > [!CAUTION]
-> Keep the QR code, sign-in codes, `.env` and `sessions/default.json` private. Anyone with a valid session may access the account. Never paste these into an AI chat, issue or client configuration.
+> Keep login codes, `.env`, `http.env` and `sessions/default.json` private. A valid session grants account access.
+
+### 3. Start one shared server
+
+Keep the executable in a stable location. Stop any existing Telegram MCP process holding this session first. Skip this step if you already run a shared server on `127.0.0.1:8765` with the same `http.env` token.
+
+```sh
+./telegram-mcp-go service install
+./telegram-mcp-go service start
+./telegram-mcp-go service status
+```
+
+On Windows replace `./telegram-mcp-go` with `.\telegram-mcp-go.exe` in all examples. The service runs as the signed-in user, binds to `http://127.0.0.1:8765/mcp` and holds an exclusive session lock. macOS starts the agent during installation. Process environment variables override `.env`. The managed service uses `http.env` for authentication.
+
+Use `service stop` to stop the process or `service uninstall` to remove autostart as well. Uninstall keeps your credentials, session and client entries. If you installed a service manually, manage that definition separately.
+
+### 4. Register your clients
+
+Run only the commands for the clients you use. Close Claude Desktop before updating its configuration.
+
+```sh
+./telegram-mcp-go configure codex
+./telegram-mcp-go configure claude-code
+./telegram-mcp-go configure claude-desktop
+```
+
+The first two commands require the corresponding CLI on `PATH` and use its user-level MCP configuration. The Desktop command updates `Claude/claude_desktop_config.json` under the OS configuration directory. A different entry named `telegram` is preserved. Keep it if it already connects to the same server.
+
+Restart the client and check `get_me`. Each client starts `telegram-mcp-go bridge` over stdio. The bridge reads `http.env` and forwards MCP requests to the shared HTTP service. It opens no Telegram session and requires no shell profile or Node.js proxy.
+
 
 <a id="connect"></a>
 
-## Connect a client
+## Manual client configuration
 
 | Use case | Transport | Who starts the server? |
 | --- | --- | --- |
@@ -117,7 +131,7 @@ flowchart LR
     M -->|MTProto| T["Telegram"]
 ```
 
-Stop any stdio process using this session first. Generate a random token locally (for example, `openssl rand -hex 32`). Save it as `TELEGRAM_MCP_HTTP_TOKEN` in the server's private `.env`. Keep `TELEGRAM_SESSION_LOCK=exclusive`.
+If the service is already running, skip the manual start below and use its existing token. Otherwise stop any stdio process using this session first. Generate a random token locally (for example, `openssl rand -hex 32`). Save it as `TELEGRAM_MCP_HTTP_TOKEN` in the server's private `.env`. Keep `TELEGRAM_SESSION_LOCK=exclusive`.
 
 ```sh
 ./telegram-mcp-go --transport http --host 127.0.0.1 --port 8765
@@ -398,7 +412,7 @@ Use `wait_for_events` with `{"after_seq":-1}` to start now. Pass the returned `b
 These three tools require `--transport http`. Keep upload URLs and stream tokens private and out of access logs.
 
 - `prepare_upload` requires `TELEGRAM_MEDIA_BASE_URL` (HTTPS or loopback HTTP) and an allowed transfer root. For a stateless client configure server-only roots or explicit fallback. PUT up to 200 MiB to the one-use URL within one hour. The file remains in the root until removed. Sending it requires a separate tool call.
-- `prepare_media_stream` and `send_local_document` require a direct loopback connection, an explicit account label and a numeric private user ID. Set `TELEGRAM_LOCAL_STREAM_GRANT` to an absolute path outside transfer roots. Create the JSON file locally under the server user's ownership with mode 0600 and no symlinks. These grants require Unix ownership checks and are unavailable on Windows.
+- `prepare_media_stream` and `send_local_document` require a direct loopback connection, an explicit account label and a numeric private user ID. Set `TELEGRAM_LOCAL_STREAM_GRANT` to an absolute path outside transfer roots. Create a JSON file owned by the server user with no symlinks. Use mode 0600 on Unix. On Windows restrict the file ACL to the owner, SYSTEM and local Administrators.
 - For an inbound MP4, MOV or voice message, grant `{"account":"demo","chat_id":42,"message_ids":[123],"expires":0}`. Replace zero with a future Unix timestamp in seconds within one hour. Use the returned bearer once within 60 seconds with `POST /media/stream`. Resume offsets must be multiples of 512 KiB.
 - To send an MP4 as a document, grant `{"action":"send_document","account":"demo","chat_id":42,"path":"/private/clip.mp4","size":12345,"sha256":"<hex>","expires":0}`. Supply the exact path, byte count, lowercase SHA-256 and an expiry within 30 minutes. The server consumes the grant before uploading. Check the destination before retrying any uncertain delivery.
 

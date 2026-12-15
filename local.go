@@ -21,16 +21,20 @@ func stateFile[T any](ctx context.Context, envKey, name string, change func(map[
 		return e
 	}
 	path := env(envKey, filepath.Join(base, "telegram-mcp-go", name+".json"))
+	return updateJSON(ctx, path, change, write)
+}
+
+func updateJSON[T any](ctx context.Context, path string, change func(map[string]T) error, write bool) error {
 	if path == "" {
 		return invalid
 	}
 	if !write {
-		if _, e = os.Stat(path); os.IsNotExist(e) {
+		if _, e := os.Stat(path); os.IsNotExist(e) {
 			return change(map[string]T{})
 		}
 	}
 	dir := filepath.Dir(path)
-	if e = os.MkdirAll(dir, 0700); e != nil {
+	if e := os.MkdirAll(dir, 0700); e != nil {
 		return e
 	}
 	l := flock.New(path + ".lock")

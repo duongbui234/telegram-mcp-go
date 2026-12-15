@@ -190,7 +190,7 @@ func (a *account) grant(chat int64, message int, digest string) (grant, error) {
 		}
 	}
 	st, e := os.Lstat(path)
-	if e != nil || !st.Mode().IsRegular() || !privateOwner(st) || st.Size() > 4096 {
+	if e != nil || !st.Mode().IsRegular() || st.Size() > 4096 {
 		return g, denied
 	}
 	f, e := os.Open(path)
@@ -199,7 +199,7 @@ func (a *account) grant(chat int64, message int, digest string) (grant, error) {
 	}
 	defer f.Close()
 	current, e := f.Stat()
-	if e != nil || !os.SameFile(st, current) {
+	if e != nil || !os.SameFile(st, current) || !privateOwner(f, current) {
 		return g, denied
 	}
 	data, e := io.ReadAll(io.LimitReader(f, 4097))

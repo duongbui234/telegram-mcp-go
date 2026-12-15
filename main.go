@@ -79,6 +79,15 @@ func run(ctx context.Context, args []string) string {
 		return "Cannot locate user config"
 	}
 	configDir := filepath.Join(base, "telegram-mcp-go")
+	if len(args) > 0 {
+		switch args[0] {
+		case "setup", "service", "configure", "bridge":
+			if err := manage(ctx, configDir, args); err != nil {
+				return err.Error()
+			}
+			return ""
+		}
+	}
 	if err := godotenv.Load(filepath.Join(configDir, ".env")); err != nil && !os.IsNotExist(err) {
 		return "Cannot load .env"
 	}
@@ -100,6 +109,7 @@ func run(ctx context.Context, args []string) string {
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fs.SetOutput(os.Stderr)
+			fmt.Fprintln(os.Stderr, usage)
 			fs.PrintDefaults()
 			return ""
 		}
