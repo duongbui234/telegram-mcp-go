@@ -176,6 +176,18 @@ if (!$task -and $env:TG_MCP_ACTION -ne 'install') { throw 'Task is not installed
 if ($task -and $task.Actions[0].Execute -ne $env:TG_MCP_PROGRAM -and $env:TG_MCP_ACTION -in 'install','start','restart') {
  $task = Set-ScheduledTask -TaskName $name -TaskPath '\' -Action (New-ScheduledTaskAction -Execute $env:TG_MCP_PROGRAM -Argument 'service run')
 }
+function Stop-Telegram {
+ # The task leaves Running before its process exits, and the process holds the session until then.
+ $old = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -in $env:TG_MCP_EXE,$env:TG_MCP_WINDOWLESS -and $_.CommandLine -match 'service run\s*$' }
+ Stop-ScheduledTask -InputObject $task
+ foreach ($p in $old) { Wait-Process -Id $p.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }
+ if ($old | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }) { throw 'Telegram MCP Go did not stop' }
+}
+function Start-Telegram {
+ Start-ScheduledTask -InputObject $task
+ Start-Sleep -Seconds 2
+ if ((Get-ScheduledTask -TaskName $name -TaskPath '\').State -ne 'Running') { throw 'Telegram MCP Go stopped right after starting. To see why, run: telegram-mcp-go service run' }
+}
 switch ($env:TG_MCP_ACTION) {
  'install' {
   if (!$task) {
@@ -186,21 +198,12 @@ switch ($env:TG_MCP_ACTION) {
    Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings
   }
  }
- 'start' { Start-ScheduledTask -InputObject $task }
- 'restart' {
-  if ($task.State -eq 'Running') {
-   Stop-ScheduledTask -InputObject $task
-   for ($i = 0; $i -lt 30 -and (Get-ScheduledTask -TaskName $name -TaskPath '\').State -eq 'Running'; $i++) {
-    Start-Sleep -Milliseconds 100
-   }
-   if ((Get-ScheduledTask -TaskName $name -TaskPath '\').State -eq 'Running') { throw 'Telegram MCP Go did not stop' }
-  }
-  Start-ScheduledTask -InputObject $task
- }
- 'stop' { Stop-ScheduledTask -InputObject $task }
+ 'start' { Start-Telegram }
+ 'restart' { Stop-Telegram; Start-Telegram }
+ 'stop' { Stop-Telegram }
  'status' { $task | Select-Object TaskName,State }
  'uninstall' {
-  if ($task.State -eq 'Running') { Stop-ScheduledTask -InputObject $task }
+  Stop-Telegram
   Unregister-ScheduledTask -InputObject $task -Confirm:$false
  }
 }
