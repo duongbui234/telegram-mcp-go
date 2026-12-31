@@ -25,6 +25,7 @@ jobs:
           GOOS=linux GOARCH=amd64 go build -o dist/telegram-mcp-go-linux .
           GOOS=darwin GOARCH=arm64 go build -o dist/telegram-mcp-go-macos .
           GOOS=windows GOARCH=amd64 go build -o dist/telegram-mcp-go.exe .
+          GOOS=windows GOARCH=amd64 go build -ldflags=-H=windowsgui -o dist/telegram-mcp-go-service.exe .
   native:
     strategy:
       matrix:

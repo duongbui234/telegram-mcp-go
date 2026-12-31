@@ -233,6 +233,7 @@ func runMedia(ctx context.Context, stdin []byte, limit int64, program string, ar
 	if errors.Is(cmd.Err, exec.ErrNotFound) {
 		return nil, actionError("Missing local executable: " + program)
 	}
+	hideWindow(cmd)
 	cmd.Stdin = bytes.NewReader(stdin)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "SystemRoot=" + os.Getenv("SystemRoot")}
 	var b bytes.Buffer

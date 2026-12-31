@@ -152,19 +152,34 @@ WantedBy=default.target
 	}
 }
 
+// windowlessProgram names the copy of exe built without a console window.
+func windowlessProgram(exe string) string {
+	return strings.TrimSuffix(exe, ".exe") + "-service.exe"
+}
+
 // Run at interactive logon so the task uses the same AppData and session as login.
+// A console program would open a window there, and closing it stops the service,
+// so the task prefers the windowless copy when it sits next to exe.
 func windowsTask(ctx context.Context, exe, action string) error {
+	windowless := windowlessProgram(exe)
+	program := exe
+	if info, err := os.Stat(windowless); err == nil && info.Mode().IsRegular() {
+		program = windowless
+	}
 	script := `
 $ErrorActionPreference = 'Stop'
 $user = [Security.Principal.WindowsIdentity]::GetCurrent()
 $name = 'Telegram MCP Go - ' + $user.User.Value
 $task = Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue
-if ($task -and ($task.Actions.Count -ne 1 -or $task.Actions[0].Execute -ne $env:TG_MCP_EXE -or $task.Actions[0].Arguments -ne 'service run')) { throw 'Existing task belongs to a different installation' }
+if ($task -and ($task.Actions.Count -ne 1 -or $task.Actions[0].Execute -notin $env:TG_MCP_EXE,$env:TG_MCP_WINDOWLESS -or $task.Actions[0].Arguments -ne 'service run')) { throw 'Existing task belongs to a different installation' }
 if (!$task -and $env:TG_MCP_ACTION -ne 'install') { throw 'Task is not installed' }
+if ($task -and $task.Actions[0].Execute -ne $env:TG_MCP_PROGRAM -and $env:TG_MCP_ACTION -in 'install','start','restart') {
+ $task = Set-ScheduledTask -TaskName $name -TaskPath '\' -Action (New-ScheduledTaskAction -Execute $env:TG_MCP_PROGRAM -Argument 'service run')
+}
 switch ($env:TG_MCP_ACTION) {
  'install' {
   if (!$task) {
-   $action = New-ScheduledTaskAction -Execute $env:TG_MCP_EXE -Argument 'service run'
+   $action = New-ScheduledTaskAction -Execute $env:TG_MCP_PROGRAM -Argument 'service run'
    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user.Name
    $principal = New-ScheduledTaskPrincipal -UserId $user.Name -LogonType Interactive -RunLevel Limited
    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -191,7 +206,7 @@ switch ($env:TG_MCP_ACTION) {
 }
 `
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
-	cmd.Env = append(os.Environ(), "TG_MCP_ACTION="+action, "TG_MCP_EXE="+exe)
+	cmd.Env = append(os.Environ(), "TG_MCP_ACTION="+action, "TG_MCP_EXE="+exe, "TG_MCP_WINDOWLESS="+windowless, "TG_MCP_PROGRAM="+program)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	return cmd.Run()
 }

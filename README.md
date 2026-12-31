@@ -59,6 +59,14 @@ cd telegram-mcp-go
 go build .
 ```
 
+On Windows also build the program that runs the service without a console window:
+
+```powershell
+go build -ldflags=-H=windowsgui -o telegram-mcp-go-service.exe .
+```
+
+Keep both files in the same directory. Without the second one the service runs in a console window, and closing that window stops it.
+
 ### 2. Set up credentials
 
 Get `api_id` and `api_hash` from [Telegram API development tools](https://my.telegram.org/apps). In a private terminal, run the two commands for your platform. Enter both values when prompted.
@@ -453,6 +461,7 @@ These three tools require `--transport http`. Keep upload URLs and stream tokens
 | --- | --- |
 | Session in use or no free pool slot | Stop the process holding the session. For concurrent clients use one HTTP server. |
 | Unauthorized session | Check the OS user and account label, then run `login --qr` in a private terminal. |
+| Connection refused on `127.0.0.1:8765` | The service is not running. Run `service start`. If a console window opens on Windows, update to a version with `telegram-mcp-go-service.exe` and run `service restart`. |
 | HTTP 401 after reinstalling | Select **3 Start the service** in the menu to reload the token from `http.env`. Reopen bridge clients and update the saved token on clients that connect directly. |
 | HTTP 403 | Check the Host or Origin on `/mcp`. |
 | Missing tool | Check the server environment, restart it and refresh the client's tool list. |

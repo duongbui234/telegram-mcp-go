@@ -58,6 +58,14 @@ cd telegram-mcp-go
 go build .
 ```
 
+Trên Windows, biên dịch thêm chương trình chạy dịch vụ không mở cửa sổ:
+
+```powershell
+go build -ldflags=-H=windowsgui -o telegram-mcp-go-service.exe .
+```
+
+Đặt hai file trong cùng thư mục. Thiếu file thứ hai thì dịch vụ chạy trong một cửa sổ console, đóng cửa sổ đó là dịch vụ dừng.
+
 ### 2. Tạo cấu hình
 
 Lấy `api_id` và `api_hash` từ [Telegram API development tools](https://my.telegram.org/apps). Chạy hai lệnh tương ứng với hệ điều hành trong terminal riêng rồi nhập hai giá trị khi được hỏi.
@@ -449,6 +457,7 @@ Ba tool này yêu cầu `--transport http`. Giữ kín URL tải lên và token 
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Phiên đang bận            | Dừng tiến trình giữ phiên. Nếu cần nhiều client cùng lúc, dùng chung một server HTTP.               |
 | Phiên chưa xác thực      | Kiểm tra người dùng hệ điều hành và nhãn tài khoản rồi chạy `login --qr` trong terminal riêng. |
+| Không kết nối được `127.0.0.1:8765` | Dịch vụ chưa chạy. Chạy `service start`. Nếu Windows mở cửa sổ console, cập nhật lên bản có `telegram-mcp-go-service.exe` rồi chạy `service restart`. |
 | HTTP 401 sau khi cài lại | Chọn **3 Bật dịch vụ** trong menu để nạp lại token từ `http.env`. Mở lại client dùng bridge và cập nhật token đã lưu ở các client kết nối trực tiếp. |
 | HTTP 403 | Kiểm tra Host hoặc Origin khi gọi `/mcp`. |
 | Thiếu tool                  | Kiểm tra biến môi trường, khởi động lại server và nạp lại danh sách tool trên client.             |

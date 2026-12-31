@@ -17,6 +17,7 @@ $name = "telegram-mcp-go-windows-$arch"
 $bin = Join-Path $env:LOCALAPPDATA 'TelegramMCPGo\bin'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 $staged = Join-Path $bin ('.telegram-mcp-go-' + [Guid]::NewGuid().ToString() + '.exe')
+$stagedService = $staged -replace '\.exe$', '-service.exe'
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     Write-Host "Downloading Telegram MCP Go $tag (Windows $arch)…"
@@ -40,6 +41,8 @@ try {
         if (!$entry) { $entry = $zip.GetEntry('telegram-mcp-go.exe') }
         if (!$entry) { throw 'The archive does not contain telegram-mcp-go.exe.' }
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $staged)
+        $entry = $zip.GetEntry("$name/telegram-mcp-go-service.exe")
+        if ($entry) { [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $stagedService) }
     } finally { $zip.Dispose() }
 
     # Windows PowerShell 5.1 can turn native stderr into a terminating error.
@@ -52,11 +55,18 @@ try {
         }
     } finally { $ErrorActionPreference = $previous }
 
+    # A running program can be renamed but not deleted, so leftovers go on the next update.
+    Get-ChildItem -LiteralPath $bin -Filter 'telegram-mcp-go*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
     $target = Join-Path $bin 'telegram-mcp-go.exe'
-    if ([IO.File]::Exists($target)) {
-        [IO.File]::Replace($staged, $target, [NullString]::Value)
-    } else {
-        [IO.File]::Move($staged, $target)
+    foreach ($pair in @($stagedService, (Join-Path $bin 'telegram-mcp-go-service.exe')), @($staged, $target)) {
+        if (![IO.File]::Exists($pair[0])) { continue }
+        if ([IO.File]::Exists($pair[1])) {
+            $old = $pair[1] + '.' + [Guid]::NewGuid().ToString() + '.old'
+            [IO.File]::Replace($pair[0], $pair[1], $old)
+            Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+        } else {
+            [IO.File]::Move($pair[0], $pair[1])
+        }
     }
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     $knownPaths = $userPath -split ';' | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
@@ -65,8 +75,14 @@ try {
     }
     if ($bin -notin ($env:Path -split ';')) { $env:Path = "$bin;$env:Path" }
     Write-Host "`nInstalled $tag in $bin"
+    $task = 'Telegram MCP Go - ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if (Get-ScheduledTask -TaskName $task -TaskPath '\' -ErrorAction SilentlyContinue) {
+        Write-Host 'Restarting the background service…'
+        & $target service restart
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not restart the service. Run: telegram-mcp-go service restart' }
+    }
     Write-Host 'Run: telegram-mcp-go'
 } finally {
-    Remove-Item -LiteralPath $staged -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $staged, $stagedService -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tmp -Recurse -Force
 }
